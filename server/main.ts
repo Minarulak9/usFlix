@@ -1,8 +1,6 @@
 import express, { type Response } from 'express'
 import { createServer, type IncomingMessage } from 'node:http'
 import { randomBytes } from 'node:crypto'
-import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
 import QRCode from 'qrcode'
 import { Server, type Socket } from 'socket.io'
 import { Room } from './timeline.js'
@@ -10,7 +8,16 @@ import { History } from './history.js'
 import { Chat, bucket } from './chat.js'
 import { Gifs } from './gifs.js'
 import { Surprises } from './surprises.js'
-import { reach } from './reach.js'
+import {
+  explain,
+  LIMIT,
+  looksLikeKey,
+  OFFLINE,
+  openAddress,
+  readKey,
+  saveKey,
+  visit,
+} from './address.js'
 import { alreadyRunning, bind, openBrowser } from './startup.js'
 import {
   roles,
@@ -60,7 +67,8 @@ for (const [server, wanted] of [
 const history = new History(process.env.USFLIX_DB)
 let room = new Room(),
   remote = '',
-  tunnel: ChildProcess | undefined,
+  address: ReturnType<typeof openAddress> | undefined,
+  ngrokKey = readKey(),
   status = ''
 const clips = new Map<string, { meta: Note; bytes: Buffer }>()
 const gifs = new Gifs(process.env.USFLIX_GIFS)
@@ -371,115 +379,70 @@ function reset(reason: Closing, keepDetails = false) {
   chat.clear()
   surprises.expire()
 }
-function stopTunnel() {
-  const current = tunnel
-  tunnel = undefined
+function closeAddress() {
+  const current = address
+  address = undefined
   remote = ''
-  current?.kill()
+  current?.close()
 }
 function endRoom() {
-  stopTunnel()
+  closeAddress()
   reset('ended')
   status = 'Room ended. Links, messages and delivered surprises were cleared.'
 }
-// Cloudflare can publish an address minutes after accepting the tunnel. A new tunnel starts
-// that wait again, so keep the first one for a good while.
-const TRIES = 2,
-  PATIENCE = Number(process.env.USFLIX_PATIENCE) || 6 * 60000
-function startTunnel(attempt = 1) {
-  if (tunnel) return
-  status =
-    attempt === 1 ? 'Connecting to Cloudflare…' : 'The first address never worked. Trying a new one…'
-  const args = ['tunnel', '--no-autoupdate', '--url', local]
-  // Some networks handle the default connection badly, so later tries use the other kind.
-  if (attempt > 1) args.push('--protocol', 'http2')
-  const stand = process.env.USFLIX_TUNNEL
-  const program = existsSync('data/cloudflared.exe') ? './data/cloudflared.exe' : 'cloudflared'
-  const child = (tunnel = spawn(stand ? process.execPath : program, stand ? [stand, ...args] : args, {
-    windowsHide: true,
-  }))
-  let output = '',
-    address = '',
-    verifying = false
-  const current = () => child === tunnel && !remote
-  function open(note = '') {
-    if (!current()) return
-    reset('moved', true)
-    remote = address
-    status = note
-  }
-  async function verify() {
-    if (verifying || !current()) return
-    verifying = true
-    const began = Date.now(),
-      end = began + PATIENCE
-    const report = () => {
-      const s = Math.round((Date.now() - began) / 1000)
-      status =
-        (attempt === 1
-          ? 'Connected. '
-          : 'The first address never worked, so UsFlix is trying a new one. ') +
-        'Checking that phones can open the address… ' +
-        Math.floor(s / 60) +
-        ':' +
-        String(s % 60).padStart(2, '0') +
-        (s >= 20 ? '. Cloudflare can take several minutes. Leave this open.' : '')
-    }
-    report()
-    let result = await reach(address.slice(8), proof)
-    while (current() && result !== 'works' && Date.now() < end) {
-      await new Promise((next) => setTimeout(next, Date.now() - began < 60000 ? 2000 : 5000))
-      if (!current()) return
-      report()
-      result = await reach(address.slice(8), proof)
-    }
-    if (!current()) return
-    if (result === 'works') return open()
-    if (result === 'unknown')
-      return open(
-        'This network did not let UsFlix test the address. Try it on your phone before sharing.',
-      )
-    if (attempt < TRIES) {
-      stopTunnel()
-      return startTunnel(attempt + 1)
-    }
-    fail(
-      'Cloudflare connected but its addresses do not work right now. Wait a few minutes or try another internet connection, then connect again.',
-    )
-  }
-  function check(chunk: Buffer) {
-    if (!current() || verifying) return
-    output = (output + chunk.toString()).slice(-8192)
-    const link = output.match(/https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com\b/i)?.[0]
-    if (link && !address) {
-      address = link
-      // Normally the next lines confirm the connection. Do not wait forever if they change.
-      setTimeout(verify, 15000).unref()
-    }
-    if (address && /Registered tunnel connection/i.test(output)) void verify()
-  }
-  child.stderr.on('data', check)
-  child.stdout.on('data', check)
+const pause = (ms: number) => new Promise((next) => setTimeout(next, ms))
+async function connect() {
+  const mine = (address = openAddress('127.0.0.1:' + port, ngrokKey, () => void dropped()))
+  const current = () => mine === address
   function fail(problem: string) {
-    if (child !== tunnel) return
-    const live = !!remote
-    stopTunnel()
-    if (live) reset('ended', true)
-    status = live
-      ? 'The connection to Cloudflare stopped. Your position and unsent surprises are saved. Connect phones again and share the new links.'
-      : problem
+    if (!current()) return
+    closeAddress()
+    status = problem
   }
-  child.on('error', (err: NodeJS.ErrnoException) =>
-    fail(
-      err.code === 'ENOENT'
-        ? 'Cloudflared is not installed. Run tools\\install-tunnel.ps1 once, then connect again.'
-        : 'Could not start cloudflared. Run tools\\install-tunnel.ps1, then connect again.',
-    ),
-  )
-  child.on('exit', () => fail('Cloudflare refused the connection. Check the internet and try again.'))
-  setTimeout(() => {
-    if (!address) fail('Cloudflare did not answer in 45 seconds. Check the internet and try again.')
-  }, 45000).unref()
+  // ngrok reconnects by itself and keeps the same address, so the room stays open meanwhile.
+  let drops = 0
+  async function dropped() {
+    if (!current() || !remote || ++drops > 1) return
+    status = 'The internet connection dropped. Reconnecting by itself. Your links stay the same.'
+    while (current()) {
+      const before = drops
+      const result = await visit(remote, proof)
+      if (!current()) return
+      if (result === 'works' && drops === before) {
+        drops = 0
+        status = ''
+        return
+      }
+      if (result === 'limit') status = LIMIT
+      await pause(3000)
+    }
+  }
+  status = 'Connecting to ngrok…'
+  const patience = setTimeout(() => fail(OFFLINE), 45000).unref()
+  let url: string
+  try {
+    url = await mine.url
+  } catch (err) {
+    return fail(explain(err))
+  } finally {
+    clearTimeout(patience)
+  }
+  if (!current()) return
+  status = 'Checking that phones can open your address…'
+  for (const end = Date.now() + 20000; ; await pause(1000)) {
+    if (!current()) return
+    const result = await visit(url, proof)
+    if (!current()) return
+    if (result === 'works') break
+    if (result === 'limit') return fail(LIMIT)
+    if (Date.now() > end)
+      return fail(
+        'ngrok connected, but your address did not open. Wait a minute, then press Start movie night.',
+      )
+  }
+  reset('moved', true)
+  remote = url
+  status = ''
 }
 consoleApp.use((req, res, next) => {
   if (req.headers.host !== desk.slice(7) || (req.method !== 'GET' && req.headers.origin !== desk))
@@ -505,7 +468,8 @@ consoleApp.get('/room', async (_, res: Response) => {
     host,
     guest: link('guest'),
     status,
-    running: !!tunnel,
+    running: !!address,
+    key: !!ngrokKey,
     invites: { host: invitation('host'), guest: invitation('guest') },
     seats: room.state.seats,
     details: room.state.details,
@@ -537,10 +501,26 @@ consoleApp.post('/details', express.json({ limit: 4096 }), (req, res) => {
   publish()
   res.sendStatus(204)
 })
+consoleApp.post('/key', express.json({ limit: 512 }), (req, res) => {
+  // The ngrok website shows the key inside a command, so accept a copy of either.
+  const text =
+    typeof req.body?.key === 'string'
+      ? req.body.key.trim().replace(/^ngrok config add-authtoken\s+/, '')
+      : null
+  if (text === null || (text && !looksLikeKey(text))) return res.sendStatus(400)
+  if (address) return res.sendStatus(409)
+  saveKey(text)
+  ngrokKey = text
+  // An old complaint about the key no longer applies.
+  status = ''
+  res.sendStatus(204)
+})
 consoleApp.post('/action/:cmd', (req, res) => {
   const action = req.params.cmd
-  if (action === 'connect') startTunnel()
-  else if (action === 'clear') {
+  if (action === 'connect') {
+    if (!ngrokKey) return res.sendStatus(409)
+    if (!address) void connect()
+  } else if (action === 'clear') {
     if (room.state.clock.started) return res.sendStatus(409)
     history.clear()
     publish()
@@ -575,10 +555,12 @@ for (const site of [app, consoleApp])
     res.sendStatus(code >= 400 && code < 500 ? code : 500)
   })
 console.log('UsFlix is running. Dashboard   ' + desk)
-console.log('Keep this window open during the movie. Use Close UsFlix on the dashboard when finished.')
+console.log(
+  'Keep this window open during the movie. Press End movie night on the dashboard when finished.',
+)
 if (process.argv.includes('--open')) openBrowser(desk)
+// The public address lives inside this process, so it closes with it, even after a crash.
 process.on('exit', () => {
-  stopTunnel()
   history.save(room.state)
   history.close()
 })

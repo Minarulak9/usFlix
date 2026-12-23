@@ -191,6 +191,7 @@ test('the guest learns nothing before the reveal', { timeout: 15000 }, async (t)
       ROOM_PORT: '4271',
       USFLIX_DB: ':memory:',
       USFLIX_SURPRISES: folder(t),
+      USFLIX_KEY_FILE: join(folder(t), 'ngrok.key'),
     },
     windowsHide: true,
   })

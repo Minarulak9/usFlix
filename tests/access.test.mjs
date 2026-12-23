@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { tmpdir } from 'node:os'
 import { io } from 'socket.io-client'
 const desk = 'http://127.0.0.1:4220',
   room = 'http://127.0.0.1:4221'
@@ -16,6 +17,7 @@ test(
         ROOM_PORT: '4221',
         USFLIX_DB: ':memory:',
         USFLIX_SURPRISES: 'data/test-surprises',
+        USFLIX_KEY_FILE: tmpdir() + '/usflix-no-key',
       },
       windowsHide: true,
     })
@@ -38,7 +40,7 @@ test(
     assert.equal((await links()).details.title, 'Our movie')
     assert.notEqual(host, guest)
     assert.equal((await fetch(room + '/room')).status, 404)
-    assert.equal((await fetch(room + '/data/cloudflared.exe')).status, 404)
+    assert.equal((await fetch(room + '/data/ngrok.key')).status, 404)
     assert.equal((await fetch(guest)).status, 200)
     assert.equal((await links()).guest, guest)
     const join = (link, origin = room) =>

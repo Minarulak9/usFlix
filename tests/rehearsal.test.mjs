@@ -2,13 +2,14 @@ import test, { describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { io } from 'socket.io-client'
 
-const remote = 'https://movie-night-test.trycloudflare.com'
+const remote = 'https://movie-night-test.ngrok-free.app'
+const goodKey = 'test_only_good_key_000000'
 const pause = (ms) => new Promise((r) => setTimeout(r, ms))
 async function until(check, what, seconds = 8) {
   for (const end = Date.now() + seconds * 1000; Date.now() < end;) {
@@ -26,22 +27,30 @@ const within = (promise, what) => {
     new Promise((_, fail) => (timer = setTimeout(() => fail(Error('Never happened: ' + what)), 12000))),
   ]).finally(() => clearTimeout(timer))
 }
-const alive = (pid) => {
-  try {
-    return process.kill(pid, 0)
-  } catch {
-    return false
-  }
-}
-function kit(t, deskPort) {
+function kit(t, deskPort, key = goodKey) {
   const desk = 'http://127.0.0.1:' + deskPort,
     port = deskPort + 1,
     dir = mkdtempSync(join(tmpdir(), 'usflix-date-')),
-    pidFile = join(dir, 'tunnel.pid'),
+    keyFile = join(dir, 'ngrok.key'),
+    logFile = join(dir, 'ngrok.log'),
+    check = 4330 + (deskPort - 4300) / 2,
     children = [],
     sockets = []
+  if (key) writeFileSync(keyFile, key)
+  // Plays the way back in from the internet. "dead" never arrives and "limit" is refused by ngrok.
+  const internet = { mode: 'open' }
+  const way = createServer((req, res) => {
+    if (req.headers.host !== remote.slice(8) || !req.headers['ngrok-skip-browser-warning'])
+      return res.writeHead(400).end()
+    if (internet.mode === 'dead') return res.writeHead(404).end('ERR_NGROK_3200')
+    if (internet.mode === 'limit') return res.writeHead(403).end('<p>ERR_NGROK_725</p>')
+    request({ host: '127.0.0.1', port, path: req.url, headers: req.headers }, (r) => r.pipe(res))
+      .on('error', () => res.destroy())
+      .end()
+  }).listen(check, '127.0.0.1')
   t.after(async () => {
     sockets.forEach((s) => s.close())
+    way.close()
     for (const c of children)
       if (c.exitCode === null && c.signalCode === null) {
         c.kill()
@@ -58,11 +67,10 @@ function kit(t, deskPort) {
         USFLIX_DB: join(dir, 'date.sqlite'),
         USFLIX_SURPRISES: join(dir, 'photos'),
         USFLIX_GIFS: join(dir, 'gifs'),
-        USFLIX_TUNNEL: 'tests/fake-tunnel.mjs',
-        FAKE_TUNNEL_PID: pidFile,
-        FAKE_DNS_PORT: String(deskPort + 90),
-        USFLIX_RESOLVER: 'http://127.0.0.1:' + (deskPort + 90),
-        USFLIX_EDGE: String(port),
+        USFLIX_KEY_FILE: keyFile,
+        USFLIX_NGROK: 'tests/fake-ngrok.mjs',
+        USFLIX_CHECK: 'http://127.0.0.1:' + check,
+        FAKE_NGROK_LOG: logFile,
         ...more,
       },
       windowsHide: true,
@@ -84,7 +92,7 @@ function kit(t, deskPort) {
   }
   const view = async () => (await fetch(desk + '/room')).json()
   const action = (name) => fetch(desk + '/action/' + name, { method: 'POST', headers: { origin: desk } })
-  // Phones arrive through the tunnel, which passes on the public host name.
+  // Phones arrive through ngrok, which passes on the public host name.
   const call = (method, path, { cookie = '', body, type = 'application/json' } = {}) =>
     new Promise((done, fail) => {
       const data =
@@ -143,9 +151,30 @@ function kit(t, deskPort) {
       // A dashboard refresh must never pair the new address with a cancelled link.
       if (v.remote) assert.ok(v.host.startsWith(remote) && v.guest.startsWith(remote), v.host)
       return v.remote && v
-    }, 'tunnel')
+    }, 'address')
   }
-  return { desk, port, dir, pidFile, launch, start, view, action, call, enter, connect, open }
+  const post = (path, body) =>
+    fetch(desk + path, {
+      method: 'POST',
+      headers: { origin: desk, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  const log = () => (existsSync(logFile) ? readFileSync(logFile, 'utf8').trim().split('\n') : [])
+  // Waits until connecting stops, and returns what the dashboard then says.
+  const stopped = (seconds) =>
+    until(
+      async () => {
+        const v = await view()
+        assert.deepEqual([v.remote, v.qr], ['', ''])
+        return !v.running && v
+      },
+      'giving up',
+      seconds,
+    )
+  return {
+    ...{ desk, port, dir, keyFile, logFile, internet, launch, start, view, action, post, log, stopped },
+    ...{ call, enter, connect, open },
+  }
 }
 const film = { sample: 'd'.repeat(64), bytes: 5000, duration: 600 }
 const plan = (id, more) => ({
@@ -176,19 +205,17 @@ describe('movie nights', { concurrency: true }, () => {
   test('two dates run one after the other with nothing left over', { timeout: 45000 }, async (t) => {
     const k = kit(t, 4300)
     let server = await k.start()
-    await fetch(k.desk + '/details', {
-      method: 'POST',
-      headers: { origin: k.desk, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: 'First date', download: '' }),
-    })
-    // The address is shown only once the tunnel says it is connected.
+    await k.post('/details', { title: 'First date', download: '' })
+    // The address is shown only once it works.
     await k.action('connect')
-    await pause(300)
-    assert.equal((await k.view()).remote, '')
+    const waiting = await k.view()
+    assert.deepEqual([waiting.remote, waiting.qr, waiting.running], ['', '', true])
+    assert.match(waiting.status, /^Connecting/)
     const first = await until(async () => {
       const v = await k.view()
       return v.remote && v
-    }, 'tunnel')
+    }, 'address')
+    assert.deepEqual(k.log(), ['forward 127.0.0.1:4301', 'open'])
     assert.equal(first.details.title, 'First date')
     assert.ok(first.qr)
     const { host, guest, a, b } = await sit(k, first)
@@ -215,12 +242,11 @@ describe('movie nights', { concurrency: true }, () => {
     assert.equal(a.surprises.find((s) => s.id === 'date-plan-2').status, 'scheduled')
     assert.ok(a.connected && b.connected)
 
-    const tunnel = Number(readFileSync(k.pidFile, 'utf8'))
-    assert.ok(alive(tunnel))
     await k.action('end')
     await until(() => !a.connected && !b.connected, 'phones leave')
     assert.deepEqual([a.closed, b.closed], ['ended', 'ended'])
-    await until(() => !alive(tunnel), 'tunnel stops')
+    // Both, or the SDK would keep the old session and open the address again by itself.
+    await until(() => k.log().slice(-2).join() === 'close,disconnect', 'address closes')
     const ended = await k.view()
     assert.match(ended.status, /Room ended/)
     assert.deepEqual([ended.details.title, ended.remote], ['', ''])
@@ -231,6 +257,8 @@ describe('movie nights', { concurrency: true }, () => {
     // The second date, after a complete restart.
     server = await k.start()
     const second = await k.open()
+    // The address stays the same, but nothing from the first date opens it.
+    assert.equal(second.remote, first.remote)
     assert.notEqual(second.guest, first.guest)
     assert.equal((await k.enter(first.guest)).status, 403)
     assert.equal(JSON.parse((await k.call('GET', '/api/me', { cookie: guest })).text).role, null)
@@ -278,32 +306,36 @@ describe('movie nights', { concurrency: true }, () => {
     },
   )
   test(
-    'a crash or a failed tunnel leaves nothing open and explains itself',
+    'a crash or a refused key leaves nothing open and explains itself',
     { timeout: 45000 },
     async (t) => {
       const k = kit(t, 4304)
       const crashed = await k.start()
-      await k.open()
-      const tunnel = Number(readFileSync(k.pidFile, 'utf8'))
-      assert.ok(alive(tunnel))
-      // Ends the process without any chance to clean up. Windows then stops its children too.
+      const before = await k.open()
+      // Ends the process without any chance to clean up. The address lived inside it.
       crashed.kill('SIGKILL')
       await within(crashed.gone, 'crashed exit')
-      if (process.platform === 'win32') await until(() => !alive(tunnel), 'tunnel stops with the server')
-      else process.kill(tunnel)
-      await k.start({ FAKE_TUNNEL: 'refuse' })
-      await fetch(k.desk + '/details', {
-        method: 'POST',
-        headers: { origin: k.desk, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title: 'Keep me', download: '' }),
-      })
+      writeFileSync(k.keyFile, 'test_only_revoked_key_000')
+      const server = await k.start()
+      assert.equal((await k.enter(before.guest)).status, 403)
+      await k.post('/details', { title: 'Keep me', download: '' })
       await k.action('connect')
-      const failed = await until(async () => {
-        const v = await k.view()
-        return !v.running && v
-      }, 'failure')
-      assert.match(failed.status, /Cloudflare refused/)
-      assert.deepEqual([failed.remote, failed.details.title], ['', 'Keep me'])
+      const failed = await k.stopped()
+      assert.match(failed.status, /did not accept your key/)
+      assert.equal(failed.details.title, 'Keep me')
+      // The refusal repeats the key. It must not travel any further.
+      assert.doesNotMatch(JSON.stringify(failed) + server.output, /revoked/)
+
+      // A new key works at once. The address is not tried again with the old one.
+      assert.equal((await k.post('/key', { key: 'test_only_taken_key_00000' })).status, 204)
+      assert.equal((await k.view()).status, '')
+      await k.action('connect')
+      assert.match((await k.stopped()).status, /already in use/)
+      await k.post('/key', { key: 'test_only_offline_key_000' })
+      await k.action('connect')
+      assert.match((await k.stopped()).status, /Check the internet/)
+      await k.post('/key', { key: goodKey })
+      assert.equal((await k.open()).status, '')
 
       // A port taken by something else is named in plain words.
       const other = createServer((_, res) => res.end('hello')).listen(4306, '127.0.0.1')
@@ -316,66 +348,111 @@ describe('movie nights', { concurrency: true }, () => {
     },
   )
 
-  test('a dead address is replaced and never shown', { timeout: 60000 }, async (t) => {
-    const k = kit(t, 4308)
-    const log = () =>
-      readFileSync(k.pidFile + '.log', 'utf8')
-        .trim()
-        .split('\n')
-    let server = await k.start({ FAKE_TUNNEL: 'first', USFLIX_PATIENCE: '2500' })
-    await k.action('connect')
-    const seen = new Set()
-    const opened = await until(
-      async () => {
-        const v = await k.view()
-        seen.add(v.status)
-        if (!v.remote) assert.equal(v.qr, '')
-        return v.remote && v
-      },
-      'second address',
-      25,
-    )
-    assert.ok([...seen].some((s) => /Checking that phones.*0:0/.test(s)))
-    assert.ok([...seen].some((s) => /trying a new one/i.test(s)))
-    assert.deepEqual([opened.status, log().length], ['', 2])
-    assert.ok(!log()[0].includes('http2') && log()[1].includes('--protocol http2'))
-    await k.action('quit')
-    await within(server.gone, 'server exit')
-
-    // Every address is dead.
-    server = await k.start({ FAKE_TUNNEL: 'dead', USFLIX_PATIENCE: '500' })
-    await k.action('connect')
-    const failed = await until(
-      async () => {
-        const v = await k.view()
-        assert.equal(v.remote, '')
-        return !v.running && v
-      },
-      'giving up',
-      25,
-    )
-    assert.match(failed.status, /addresses do not work right now/)
-    assert.equal(log().length, 4)
-    // Ending the room while checking must not bring a new tunnel back.
-    await k.action('connect')
-    await until(async () => /Checking/.test((await k.view()).status), 'checking')
-    await k.action('end')
-    await pause(3500)
+  test('the ngrok key is saved, checked and never shown', { timeout: 30000 }, async (t) => {
+    const k = kit(t, 4308, '')
+    let server = await k.start({ NGROK_AUTHTOKEN: goodKey })
+    assert.equal((await k.view()).key, false)
+    assert.equal((await k.action('connect')).status, 409)
     assert.equal((await k.view()).running, false)
-    assert.equal(log().length, 5)
+    for (const key of ['short', 'two words ' + goodKey, 'a'.repeat(201), 5, null])
+      assert.equal((await k.post('/key', { key })).status, 400)
+    assert.equal((await k.post('/key', { key: 'a'.repeat(5000) })).status, 413)
+    const foreign = await fetch(k.desk + '/key', {
+      method: 'POST',
+      headers: { origin: 'https://example.org', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: goodKey }),
+    })
+    assert.equal(foreign.status, 403)
+    assert.equal(existsSync(k.keyFile), false)
+
+    const saved = await k.post('/key', { key: '  ngrok config add-authtoken ' + goodKey + '\n' })
+    assert.deepEqual([saved.status, await saved.text()], [204, ''])
+    assert.equal(readFileSync(k.keyFile, 'utf8'), goodKey)
+    const opened = await k.open()
+    assert.equal(opened.key, true)
+    for (const key of ['', goodKey]) assert.equal((await k.post('/key', { key })).status, 409)
     await k.action('quit')
     await within(server.gone, 'server exit')
+    assert.ok(!(JSON.stringify(opened) + server.output).includes(goodKey))
 
-    // A late address is worth waiting for. Starting over would only restart the wait.
-    server = await k.start({ FAKE_TUNNEL: 'slow' })
+    // Remembered after a restart, until it is forgotten.
+    server = await k.start({ USFLIX_NGROK: 'tests/missing.mjs' })
+    assert.equal((await k.view()).key, true)
     await k.action('connect')
-    await until(async () => (await k.view()).remote, 'slow address', 15)
-    assert.equal(log().length, 6)
-    await k.action('quit')
-    await within(server.gone, 'server exit')
+    assert.match((await k.stopped()).status, /could not start on this PC/)
+    assert.equal((await k.post('/key', { key: '' })).status, 204)
+    assert.equal((await k.view()).key, false)
+    assert.equal(existsSync(k.keyFile), false)
+    assert.equal((await k.action('connect')).status, 409)
+  })
+  test('ending while connecting never brings the address back', { timeout: 30000 }, async (t) => {
+    const k = kit(t, 4310, 'test_only_slow_key_000000')
+    const server = await k.start()
+    await k.action('connect')
+    await until(() => k.log().length === 1, 'connecting')
+    await k.action('end')
+    const ended = await k.view()
+    assert.deepEqual([ended.running, ended.remote], [false, ''])
+    // Connecting again at once waits until the late address is closed.
+    await k.post('/key', { key: goodKey })
+    await k.open()
+    const again = ['forward 127.0.0.1:4311', 'open']
+    assert.deepEqual(k.log(), [...again, 'close', 'disconnect', ...again])
 
-    // A network that blocks the lookup must not block movie night.
-    await k.start({ FAKE_TUNNEL: 'blocked', USFLIX_PATIENCE: '500' })
-    assert.match((await k.open()).status, /did not let UsFlix test/)
+    // The same while the address is being checked.
+    await k.action('end')
+    k.internet.mode = 'dead'
+    await k.action('connect')
+    await until(async () => /^Checking/.test((await k.view()).status), 'checking')
+    await k.action('end')
+    k.internet.mode = 'open'
+    await pause(2500)
+    const quiet = await k.view()
+    assert.deepEqual([quiet.running, quiet.remote], [false, ''])
+    assert.match(quiet.status, /Room ended/)
+    assert.deepEqual(k.log().slice(-2), ['close', 'disconnect'])
+
+    // Closing UsFlix during the check ends cleanly.
+    k.internet.mode = 'dead'
+    await k.action('connect')
+    await until(async () => /^Checking/.test((await k.view()).status), 'checking again')
+    await k.action('quit')
+    assert.deepEqual(await within(server.gone, 'server exit'), [0, null])
+    assert.doesNotMatch(server.output, /Error|Assertion/)
+  })
+  test('an address that does not open is never shown', { timeout: 45000 }, async (t) => {
+    const k = kit(t, 4312)
+    await k.start()
+    const before = await k.view()
+    k.internet.mode = 'dead'
+    await k.action('connect')
+    assert.match((await k.stopped(30)).status, /did not open/)
+    await until(() => k.log().slice(-2).join() === 'close,disconnect', 'address closes')
+    k.internet.mode = 'limit'
+    await k.action('connect')
+    assert.match((await k.stopped()).status, /used up/)
+    // Nothing was reset, because nothing opened.
+    assert.equal((await k.view()).guest, before.guest)
+  })
+  test('a dropped connection returns without ending the room', { timeout: 30000 }, async (t) => {
+    const k = kit(t, 4314)
+    await k.start()
+    const links = await k.open()
+    k.internet.mode = 'dead'
+    writeFileSync(k.logFile + '.lost', '')
+    const down = await until(async () => {
+      const v = await k.view()
+      return v.status && v
+    }, 'drop')
+    assert.match(down.status, /Reconnecting by itself/)
+    assert.deepEqual([down.running, down.remote, down.guest], [true, links.remote, links.guest])
+    // The network is back before the address is.
+    rmSync(k.logFile + '.lost')
+    await pause(1000)
+    assert.equal((await k.view()).status, down.status)
+    k.internet.mode = 'open'
+    await until(async () => (await k.view()).status === '', 'return')
+    assert.equal((await k.view()).guest, links.guest)
+    assert.deepEqual(k.log(), ['forward 127.0.0.1:4315', 'open'])
   })
 })

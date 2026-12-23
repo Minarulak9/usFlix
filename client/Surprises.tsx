@@ -29,7 +29,7 @@ const problems: Record<string, string> = {
 const states: Record<Surprise['status'], string> = {
   draft: 'Saved',
   scheduled: '',
-  skipped: 'Skipped by a jump',
+  skipped: 'Skipped, not sent',
   waiting: 'Waiting for your partner',
   received: 'Delivered',
 }
@@ -42,9 +42,9 @@ async function call(method: string, path: string, body?: unknown) {
     })
     if (r.ok) return ''
     const { error } = await r.json().catch(() => ({ error: '' }))
-    return problems[error] || 'Could not save. Check the connection and retry.'
+    return problems[error] || 'Could not save. Check your connection and try again.'
   } catch {
-    return 'Could not save. Check the connection and retry.'
+    return 'Could not save. Check your connection and try again.'
   }
 }
 // Drawing the picture again makes it small and leaves its location data behind.
@@ -139,7 +139,7 @@ function Editor({
           />
         </div>
         <p className="empty">This is what your partner will see. Nothing has been sent.</p>
-        <button className="again" onClick={() => show(false)}>
+        <button className="second" onClick={() => show(false)}>
           Back to editing
         </button>
       </div>
@@ -161,7 +161,7 @@ function Editor({
             onClick={() => change({ kind, text: item.text.slice(0, giftLimits[kind]) })}
           >
             <KindIcon kind={kind} />
-            {kind === 'hearts' ? 'Hearts' : kind === 'letter' ? 'Letter' : 'Photo'}
+            {giftNames[kind]}
           </button>
         ))}
       </div>
@@ -196,7 +196,7 @@ function Editor({
         </>
       )}
       <label>
-        {item.kind === 'letter' ? 'Your letter' : 'Short message, optional'}
+        {item.kind === 'letter' ? 'Your letter' : 'Short message (optional)'}
         <textarea
           rows={item.kind === 'letter' ? 5 : 2}
           maxLength={giftLimits[item.kind]}
@@ -248,15 +248,15 @@ function Editor({
         {item.timed ? 'Schedule surprise' : 'Send now'}
       </button>
       <div className="row plannerActions">
-        <button type="button" disabled={!complete} onClick={() => show(true)}>
+        <button type="button" className="second" disabled={!complete} onClick={() => show(true)}>
           <Eye />
           Preview
         </button>
-        <button type="button" disabled={locked} onClick={() => save('draft')}>
+        <button type="button" className="second" disabled={locked} onClick={() => save('draft')}>
           {item.status === 'scheduled' ? 'Unschedule' : 'Save for later'}
         </button>
         {item.status && (
-          <button type="button" disabled={locked} onClick={() => act('DELETE', '')}>
+          <button type="button" className="second" disabled={locked} onClick={() => act('DELETE', '')}>
             <Trash />
             Delete
           </button>
@@ -338,7 +338,7 @@ export const Planner = memo(function Planner({
             {kinds.map((kind) => (
               <button key={kind} onClick={() => create(kind, false)}>
                 <KindIcon kind={kind} />
-                {kind === 'hearts' ? 'Hearts' : kind === 'letter' ? 'Letter' : 'Photo'}
+                {giftNames[kind]}
               </button>
             ))}
           </div>

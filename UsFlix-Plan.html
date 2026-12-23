@@ -62,7 +62,7 @@ footer{margin-top:48px}#small{display:none}
 </tr>
 <tr>
 <td data-label="Area">Connection</td>
-<td data-label="Decision">Start with a temporary Cloudflare Quick Tunnel for testing. Use a separate invitation for each role. Aim for zero additional monthly cost.</td>
+<td data-label="Decision">Use ngrok's free plan with its one fixed address. Use a separate link for each role. Aim for zero additional monthly cost.</td>
 </tr>
 <tr>
 <td data-label="Area">Exclusions</td>
@@ -107,7 +107,7 @@ RIGHT SCREEN: host only private surprises. Header back chevron and “Surprises�
 <li><strong>Prepare one file.</strong> The host tests the movie on both platforms or uses the optional preparation tool in section 06. Keep the original. Transfer the exact same prepared copy to both phones.</li>
 <li><strong>Share the file separately.</strong> Use an existing transfer service for files you can share. <a href="https://www.transfernow.net/en/send-large-files/without-registration">TransferNow</a> offers links up to 5 GB for seven days on its free tier. For a larger movie, use a suitable existing drive or transfer service. A link is optional if both already have the file.</li>
 <li><strong>Prepare the room.</strong> On the PC, pick a display title, add an optional HTTPS transfer link, choose favorite GIFs and prepare gifts. Store personal assets outside the public web folder.</li>
-<li><strong>Start the session.</strong> The planned Windows launcher starts the server, checks it locally and opens the tunnel. Show the host a local dashboard with a host QR code, <strong>Copy guest invite</strong>, connection status and <strong>Stop room</strong>. Only the guest invitation goes to the partner.</li>
+<li><strong>Start the session.</strong> The planned Windows launcher starts the server. The host then opens the ngrok address from the dashboard. Show the host a local dashboard with a host QR code, <strong>Copy partner's link</strong>, connection status and <strong>End movie night</strong>. Only the guest invitation goes to the partner.</li>
 </ol>
 <h3 id="on-the-phones">On the phones</h3>
 <ol>
@@ -116,7 +116,7 @@ RIGHT SCREEN: host only private surprises. Header back chevron and “Surprises�
 <li>Each viewer taps <strong>Choose local file</strong>. The app reads metadata and checks playback locally. The other viewer sees <strong>Choosing file</strong>, <strong>Checking</strong>, <strong>Ready</strong> or <strong>Needs attention</strong>. The room cannot reliably display progress for a download happening on another website.</li>
 <li>Each person taps <strong>I'm ready</strong> to enable audio and confirm a short playback check. Show a clear retry button when the browser blocks playback. Only start after both checks pass.</li>
 <li>The host taps <strong>Start together</strong>. Both screens count down from three against the same clock. Either person can pause, take a break, skip or seek. A change affects both phones. Volume, overlays and touch lock remain local.</li>
-<li>At the end, reveal an optional final letter. <strong>End room</strong> revokes invitations, stops the tunnel and clears session content. The downloaded films remain on the phones until their owners delete them.</li>
+<li>At the end, reveal an optional final letter. <strong>End room</strong> revokes invitations, closes the address and clears session content. The downloaded films remain on the phones until their owners delete them.</li>
 </ol>
 <h3 id="returning-another-day">Returning another day</h3>
 <p>Offer <strong>Continue together</strong> from the saved position when both phones select the matching movie again. Start a fresh room with new invitations. Re-selecting a file after a page reload is expected. If the transfer link expired, viewers who have local copies can continue.</p>
@@ -127,7 +127,7 @@ RIGHT SCREEN: host only private surprises. Header back chevron and “Surprises�
 <small>DURING THE DATE</small>
 <div class="pair"><div>Android · Chrome<span>Local movie</span></div><div>iPhone · Safari<span>Local movie</span></div></div>
 <div class="path">↕ &nbsp; HTTPS + WebSocket &nbsp; ↕</div>
-<div class="bridge">Cloudflare Quick Tunnel</div><div class="path">↕</div>
+<div class="bridge">ngrok</div><div class="path">↕</div>
 <div class="pc">Windows PC · Node.js<span>Express &nbsp; / &nbsp; Socket.IO</span><span>SQLite &nbsp; / &nbsp; Private media</span></div>
 </div>
 <table>
@@ -156,8 +156,8 @@ RIGHT SCREEN: host only private surprises. Header back chevron and “Surprises�
 </tr>
 </tbody>
 </table>
-<p>The PC is the only application server. The tunnel provides a public HTTPS route to the viewer app. The PC administration screen stays local on a separate loopback-only listener outside the tunnel. The host's phone gets only the controls required for the date.</p>
-<p><strong>Failure boundary.</strong> If the external file provider goes offline after both downloads finish, the movie is still available. If the PC, tunnel or a phone loses its connection, coordinated playback and messages are affected. Pause after a short grace period to avoid drifting into different scenes.</p>
+<p>The PC is the only application server. ngrok provides a public HTTPS route to the viewer app. The PC administration screen stays local on a separate loopback-only listener outside ngrok. The host's phone gets only the controls required for the date.</p>
+<p><strong>Failure boundary.</strong> If the external file provider goes offline after both downloads finish, the movie is still available. If the PC, ngrok or a phone loses its connection, coordinated playback and messages are affected. Pause after a short grace period to avoid drifting into different scenes.</p>
 <h2 id="05-technology-choices"><span>05</span>Technology choices</h2>
 <table>
 <thead>
@@ -210,7 +210,7 @@ RIGHT SCREEN: host only private surprises. Header back chevron and “Surprises�
 </tr>
 <tr>
 <td data-label="Layer">Remote access</td>
-<td data-label="Proposed technology">Cloudflared Quick Tunnel over HTTPS</td>
+<td data-label="Proposed technology">ngrok free plan over HTTPS</td>
 <td data-label="Purpose">Test from separate networks without router changes. Keep the connection method replaceable.</td>
 </tr>
 <tr>
@@ -221,7 +221,7 @@ RIGHT SCREEN: host only private surprises. Header back chevron and “Surprises�
 </tbody>
 </table>
 <p><strong>Keep the first build small.</strong> Use one project, one room and one server. Skip Docker, Redis, live transcoding, WebRTC, adaptive streaming, custom transfer infrastructure and a service worker. Add home-screen installation only if a stable address is adopted and it helps both viewers.</p>
-<p><strong>Connection trade-off.</strong> <a href="https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/">Cloudflare Quick Tunnels</a> are for testing. The public address changes on restart, uptime is not guaranteed and the service limits simultaneous requests. No speed or unlimited-transfer assumption is needed. If a reusable address becomes important, evaluate a named tunnel with a domain or <a href="https://ngrok.com/docs/pricing-limits/free-plan-limits">ngrok's assigned domain and usage limits</a>. Keep the film outside either tunnel.</p>
+<p><strong>Connection trade-off.</strong> The first build used temporary Cloudflare addresses. On December 23, 2026 none of them became reachable, so UsFlix now uses ngrok. Its free plan gives one fixed address and <a href="https://ngrok.com/docs/pricing-limits/free-plan-limits">1 GB of data and 20,000 requests a month</a>, and shows a one-time notice page before the app. Keep the film outside this connection.</p>
 <h2 id="06-movie-preparation-and-readiness"><span>06</span>Movie preparation and readiness</h2>
 <table>
 <thead>
@@ -314,7 +314,7 @@ RIGHT SCREEN: host only private surprises. Header back chevron and “Surprises�
 <td data-label="Expected behavior">Preserve room position, request local file selection again and validate before resuming.</td>
 </tr>
 <tr>
-<td data-label="Situation">PC or tunnel restarts</td>
+<td data-label="Situation">PC or UsFlix restarts</td>
 <td data-label="Expected behavior">Stop the old session. Create fresh links and offer the last saved position for the same file.</td>
 </tr>
 <tr>
@@ -371,10 +371,10 @@ RIGHT SCREEN: host only private surprises. Header back chevron and “Surprises�
 <h2 id="10-privacy-storage-and-operations"><span>10</span>Privacy, storage and operations</h2>
 <h3 id="room-access">Room access</h3>
 <ul>
-<li>The tunnel URL is public. Require separate random, expiring invitations for host and guest. Exchange each invitation after an explicit join action for a role-bound session. Prevent link preview bots from consuming an invite. Remove the token from the address bar after joining.</li>
+<li>The ngrok address is public. Require separate random, expiring invitations for host and guest. Exchange each invitation after an explicit join action for a role-bound session. Prevent link preview bots from consuming an invite. Remove the token from the address bar after joining.</li>
 <li>Limit the room to two active viewer roles. Allow a reconnect using the existing session. Let the PC owner revoke and reissue a guest invite. Validate every privileged operation and media request on the server.</li>
 <li>Keep credentials, invite tokens, chat and private file names out of logs. Use HTTPS, same-origin requests, secure session cookies and input and upload limits. Render messages as text. Only allow HTTPS download links and do not fetch them through the server.</li>
-<li>The PC handles room content and the tunnel provider carries traffic. HTTPS does not make the room end-to-end encrypted. The external file provider has its own retention and sharing rules.</li>
+<li>The PC handles room content and ngrok carries traffic. HTTPS does not make the room end-to-end encrypted. The external file provider has its own retention and sharing rules.</li>
 </ul>
 <h3 id="proposed-storage-defaults">Proposed storage defaults</h3>
 <table>
@@ -459,7 +459,7 @@ RIGHT SCREEN: host only private surprises. Header back chevron and “Surprises�
 <tbody>
 <tr>
 <td data-label="Stage">1 · Prove playback</td>
-<td data-label="Build">Minimal two-person room, invitations, tunnel, local file picker, shared clock, controls, one voice-note exchange</td>
+<td data-label="Build">Minimal two-person room, invitations, ngrok, local file picker, shared clock, controls, one voice-note exchange</td>
 <td data-label="Finish when">The real Android and iPhone can play with sound, pause, seek, exchange a voice clip and recover across different networks.</td>
 </tr>
 <tr>
@@ -495,7 +495,7 @@ RIGHT SCREEN: host only private surprises. Header back chevron and “Surprises�
 <li><span class="check" aria-label="To test">□</span> Test guest access to the host editor and unreleased files, a third viewer, expired invites, link previews, closing the room and cleanup after a crash.</li>
 <li><span class="check" aria-label="To test">□</span> Verify each timed surprise fires once, respects pauses and can be dismissed. Confirm a guest can finish the movie with overlays hidden.</li>
 </ul>
-<p class="note"><strong>Release decision.</strong> Start with stage 1. If a phone cannot consistently play the same movie with sound and recover after interruptions, fix that before polishing effects. Decide on a stable tunnel address only after the two-phone trial. No paid hosting, domain purchase or public deployment is required to review this plan.</p>
+<p class="note"><strong>Release decision.</strong> Start with stage 1. If a phone cannot consistently play the same movie with sound and recover after interruptions, fix that before polishing effects. No paid hosting, domain purchase or public deployment is required to review this plan.</p>
 <h2 id="12-implementation-references"><span>12</span>Implementation references</h2>
 <ul>
 <li><a href="https://support.apple.com/guide/iphone/customize-your-safari-settings-iphb3100d149/ios">Apple's Safari download locations</a> and <a href="https://support.apple.com/en-us/102440">finding downloads in Files</a> guide the guest flow.</li>
@@ -503,5 +503,5 @@ RIGHT SCREEN: host only private surprises. Header back chevron and “Surprises�
 <li><a href="https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia">Microphone access requirements</a> and <a href="https://developer.mozilla.org/en-US/docs/Web/API/MediaRecorder/isTypeSupported_static">recording format detection</a> inform voice-note testing.</li>
 <li><a href="https://socket.io/docs/v4/connection-state-recovery/">Socket.IO recovery</a> and <a href="https://socket.io/docs/v4/delivery-guarantees/">delivery guarantees</a> explain why a reconnect needs an explicit state check.</li>
 <li><a href="https://ffmpeg.org/ffmpeg.html#Streamcopy">FFmpeg stream copy</a> describes how compatible tracks can be preserved.</li>
-<li><a href="https://developers.cloudflare.com/network/websockets/">Cloudflare WebSockets</a> and <a href="https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/">Quick Tunnel limitations</a> cover the proposed test connection.</li>
+<li><a href="https://ngrok.com/docs/pricing-limits/free-plan-limits">ngrok free plan limits</a> cover the connection between the phones and the PC.</li>
 </ul><footer><a href="#usflix">Back to top ↑</a></footer></main></div></body></html>

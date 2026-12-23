@@ -28,14 +28,20 @@
   width: 20px;
   height: 20px;
 }
-.meta span {
-  margin-left: auto;
-  color: var(--mint);
-  font-size: 13px;
+/* A full-size touch target without a taller row. */
+.meta button {
+  margin: -11px 0 -11px auto;
+  color: var(--dim);
+  font-size: 14px;
+  gap: 6px;
+}
+/* Only when the room is over, where no seats sit in between. */
+.meta + [role='status'] {
+  margin-top: 16px;
 }
 .filename {
   font-size: 13px;
-  color: #b7b1c3;
+  color: var(--dim);
   margin-top: 4px;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -84,31 +90,15 @@
 .frame video {
   touch-action: manipulation;
 }
-.get,
-.again,
 .cue {
   display: flex;
   gap: 8px;
   align-items: center;
   justify-content: center;
-  margin: 6px auto;
-  min-height: 44px;
-  overflow-wrap: anywhere;
-  font-size: 15px;
-}
-.get {
-  color: var(--rose);
-  font-weight: 600;
-}
-.get svg {
-  width: 20px;
-  height: 20px;
-  flex: none;
-}
-.cue {
-  color: #e4d8e8;
+  margin: 10px auto 6px;
   min-height: 32px;
-  margin-top: 10px;
+  font-size: 15px;
+  color: #e4d8e8;
   text-align: center;
 }
 .latency {
@@ -117,7 +107,7 @@
   justify-content: center;
   align-items: center;
   font-size: 12px;
-  color: #b5aebf;
+  color: var(--dim);
   margin: 8px 0;
 }
 .latency i {
@@ -132,11 +122,11 @@
 .unlock,
 .break {
   position: absolute;
-  background: #100d14c9;
+  background: var(--glass);
   padding: 0 15px;
   min-height: 44px;
   gap: 7px;
-  border: 1px solid #ffffff38;
+  border: 1px solid var(--glass-edge);
   border-radius: 30px;
   font-size: 14px;
 }
@@ -237,8 +227,9 @@ header {
 }
 button:focus-visible,
 input:focus-visible,
+textarea:focus-visible,
 a:focus-visible {
-  outline: 2px solid #ff98b6;
+  outline: 2px solid var(--rose);
   outline-offset: 2px;
 }
 @media (prefers-reduced-motion: reduce) {

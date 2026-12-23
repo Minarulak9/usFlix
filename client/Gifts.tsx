@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { EnvelopeSimple, Gift as GiftIcon, Heart, Image as Picture, X } from '@phosphor-icons/react'
 import type { Gift, Kind } from '../shared/room'
+import { Sheet } from './Screen'
 
 const SHOWER_MS = 7000
 export const giftNames: Record<Kind, string> = {
-  hearts: 'Heart shower',
-  letter: 'Love letter',
+  hearts: 'Hearts',
+  letter: 'Letter',
   photo: 'Photo',
 }
 const icons = { hearts: Heart, letter: EnvelopeSimple, photo: Picture }
@@ -16,16 +17,11 @@ export function KindIcon({ kind }: { kind: Kind }) {
 const photoUrl = (id: string) => '/api/photos/' + id
 
 export function GiftDialog({ gift, close }: { gift: Gift; close: () => void }) {
-  const box = useRef<HTMLDialogElement>(null)
-  useEffect(() => box.current?.showModal(), [])
   return (
-    <dialog ref={box} className="giftDialog" onCancel={close} aria-label={giftNames[gift.kind]}>
-      <button aria-label="Close" onClick={close}>
-        <X />
-      </button>
+    <Sheet className="giftDialog" title={giftNames[gift.kind]} closeLabel="Close" close={close}>
       {gift.photo && <img src={photoUrl(gift.photo)} alt={gift.text || 'Shared photo'} />}
       {gift.text && <p>{gift.text}</p>}
-    </dialog>
+    </Sheet>
   )
 }
 // The guest's reveal and the host's preview are the same component.

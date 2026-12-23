@@ -15,7 +15,7 @@
   gap: 9px;
   max-width: min(76%, 330px);
   padding-left: 14px;
-  border: 1px solid #ffffff38;
+  border: 1px solid var(--glass-edge);
   border-radius: 20px;
   background: #1a121fe8;
   pointer-events: auto;
@@ -91,25 +91,24 @@
   color: var(--rose);
 }
 .giftDialog {
-  text-align: right;
   overflow-y: auto;
 }
 .giftDialog img {
   display: block;
   max-width: 100%;
   max-height: 62dvh;
-  margin: 4px auto 14px;
+  margin: 10px auto 14px;
   border: 6px solid #fff8fb;
   border-radius: 6px;
 }
 .giftDialog p {
-  text-align: left;
+  margin-top: 8px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font:
     italic 19px/1.6 Georgia,
     serif;
-  padding: 0 6px 10px;
+  padding-bottom: 6px;
 }
 .message .keepsake:disabled {
   opacity: 1;
@@ -128,7 +127,7 @@
   display: grid;
   place-items: center;
   width: 44px;
-  color: #c1b9c7;
+  color: var(--dim);
 }
 .planner .private svg {
   width: 21px;
@@ -149,7 +148,7 @@
 .plannerBody .only {
   text-align: center;
   font-size: 13px;
-  color: #c1b9c7;
+  color: var(--dim);
 }
 .plannerBody .main {
   margin-top: 14px;
@@ -162,8 +161,8 @@
 }
 .kinds button {
   border: 1px solid var(--line);
-  border-radius: 14px;
-  background: #1c1822;
+  border-radius: var(--round);
+  background: var(--raised);
   font-size: 14px;
 }
 .kinds.tiles button {
@@ -209,7 +208,7 @@
 .planRow em {
   position: static;
   font-size: 12px;
-  color: #c1b9c7;
+  color: var(--dim);
 }
 form.plannerBody > label:not(.pickPhoto) {
   display: block;
@@ -225,12 +224,9 @@ form.plannerBody > label:not(.pickPhoto) {
   padding: 10px 12px;
   font-size: 16px;
   color: #fff8fb;
-  background: #1c1822;
-  border: 1px solid #4a4152;
-  border-radius: 13px;
-}
-.plannerBody textarea:focus-visible {
-  outline: 2px solid var(--rose);
+  background: var(--raised);
+  border: 1px solid var(--edge);
+  border-radius: var(--round);
 }
 .moment {
   display: grid;
@@ -238,7 +234,7 @@ form.plannerBody > label:not(.pickPhoto) {
   gap: 9px;
   margin-top: 10px;
   font-size: 13px;
-  color: #c1b9c7;
+  color: var(--dim);
 }
 .shortcuts button {
   color: var(--rose);
@@ -246,9 +242,14 @@ form.plannerBody > label:not(.pickPhoto) {
   padding-right: 14px;
 }
 .plannerActions {
-  justify-content: space-between;
   flex-wrap: wrap;
-  margin-top: 6px;
+  gap: 9px;
+  margin-top: 10px;
+}
+.plannerActions .second {
+  flex: 1 1 auto;
+  width: auto;
+  margin: 0;
   font-size: 14px;
 }
 .pickPhoto {
@@ -259,7 +260,7 @@ form.plannerBody > label:not(.pickPhoto) {
   min-height: 48px;
   margin-top: 12px;
   border: 1px dashed #6a5a70;
-  border-radius: 14px;
+  border-radius: var(--round);
   cursor: pointer;
   position: relative;
 }
@@ -280,7 +281,7 @@ form.plannerBody > label:not(.pickPhoto) {
 .stage {
   position: relative;
   height: 210px;
-  border-radius: 14px;
+  border-radius: var(--round);
   overflow: hidden;
   background: url('../design/UsFlix-Player.png') center 38% / auto 226%;
 }

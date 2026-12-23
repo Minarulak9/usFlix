@@ -3,6 +3,7 @@
 import { chromium } from '@playwright/test'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { tmpdir } from 'node:os'
 import { slowLink } from './network.mjs'
 
 const [movie, minutes = '20'] = process.argv.slice(2)
@@ -16,6 +17,7 @@ const server = spawn(process.execPath, ['dist/server/main.js'], {
     ROOM_PORT: ROOM,
     USFLIX_DB: ':memory:',
     USFLIX_SURPRISES: 'data/test-surprises',
+    USFLIX_KEY_FILE: tmpdir() + '/usflix-no-key',
   },
   windowsHide: true,
 })

@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
-import { Microphone, Stop, PaperPlaneTilt, Trash, X } from '@phosphor-icons/react'
+import { Microphone, Stop, PaperPlaneTilt, Trash } from '@phosphor-icons/react'
 import type { Role, Note } from '../shared/room'
+import { Sheet } from './Screen'
 
 // Normalize audio locally. Safari and Chrome can record different containers.
 async function wav(blob: Blob) {
@@ -40,9 +41,7 @@ export function Voice({ role, notes, close }: { role: Role; notes: Note[]; close
   const [busy, setBusy] = useState(''),
     [error, setError] = useState('')
   const [elapsed, seconds] = useState(0)
-  const tray = useRef<HTMLDialogElement>(null)
   useEffect(() => {
-    tray.current?.showModal()
     return () => {
       live.current = false
       recorder.current?.stream.getTracks().forEach((t) => t.stop())
@@ -82,7 +81,7 @@ export function Voice({ role, notes, close }: { role: Role; notes: Note[]; close
           const blob = await wav(new Blob(parts, { type: r.mimeType }))
           if (live.current) setDraft({ blob, url: URL.createObjectURL(blob) })
         } catch {
-          setError('Could not read that clip. Please try again.')
+          setError('Could not prepare that voice note. Record it again.')
         }
         setBusy('')
       }
@@ -95,7 +94,7 @@ export function Voice({ role, notes, close }: { role: Role; notes: Note[]; close
       }, 30000)
     } catch {
       stream?.getTracks().forEach((t) => t.stop())
-      setError('Microphone unavailable. Check your browser permissions.')
+      setError('Microphone unavailable. Allow it for this page in your browser settings.')
       setBusy('')
     }
   }
@@ -108,19 +107,13 @@ export function Voice({ role, notes, close }: { role: Role; notes: Note[]; close
       if (!response.ok) throw Error()
       setDraft(null)
     } catch {
-      setError('Could not send. Check the connection and retry.')
+      setError('Could not send. Check your connection and try again.')
     }
     setBusy('')
   }
   return (
-    <dialog ref={tray} onCancel={close} aria-label="Voice notes">
-      <div className="row justify-between">
-        <h2>Voice notes</h2>
-        <button aria-label="Close voice notes" onClick={close}>
-          <X />
-        </button>
-      </div>
-      <p className="sub">Up to 30 seconds · Last 12 clips in this room</p>
+    <Sheet title="Voice notes" closeLabel="Close voice notes" close={close}>
+      <p className="sub">Up to 30 seconds. The last 12 are kept.</p>
       <div className="clips">
         {notes
           .slice()
@@ -138,10 +131,15 @@ export function Voice({ role, notes, close }: { role: Role; notes: Note[]; close
       {error && <p role="alert">{error}</p>}
       {draft ? (
         <>
-          <p>Preview</p>
+          <p>Listen before you send it</p>
           <audio controls src={draft.url} />
-          <div className="row">
-            <button aria-label="Delete recording" disabled={!!busy} onClick={() => setDraft(null)}>
+          <div className="row pairUp">
+            <button
+              className="second"
+              aria-label="Delete recording"
+              disabled={!!busy}
+              onClick={() => setDraft(null)}
+            >
               <Trash />
             </button>
             <button className="main" onClick={send} disabled={!!busy}>
@@ -161,6 +159,6 @@ export function Voice({ role, notes, close }: { role: Role; notes: Note[]; close
           {busy || 'Record a note'}
         </button>
       )}
-    </dialog>
+    </Sheet>
   )
 }

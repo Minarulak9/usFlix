@@ -6,6 +6,8 @@ const server = (port) => ({
     DESK_PORT: String(port),
     ROOM_PORT: String(port + 1),
     USFLIX_DB: ':memory:',
+    // Never this PC's own ngrok key.
+    USFLIX_KEY_FILE: 'data/test.key',
     USFLIX_GIFS: 'data/test-gifs',
     USFLIX_SURPRISES: 'data/test-surprises',
   },

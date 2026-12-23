@@ -108,13 +108,13 @@ export const Chat = memo(function Chat(p: Props) {
     </div>
   )
   return (
-    <section className="chat" aria-label="Movie chat">
+    <section className="chat" aria-label="Chat">
       <div className="chatTop">
         <button aria-label="Close chat" onClick={p.close}>
           <CaretLeft />
         </button>
         <h2>
-          Movie chat
+          Chat
           <i className={p.online ? 'live' : ''} />
         </h2>
         <button
@@ -126,11 +126,11 @@ export const Chat = memo(function Chat(p: Props) {
           {p.quiet ? <BellSlash weight="fill" /> : <Bell />}
         </button>
       </div>
-      {p.quiet && <p className="quietNote">Quiet mode · Nothing pops up over your movie</p>}
+      {p.quiet && <p className="quietNote">Quiet mode is on. Nothing pops up over your movie.</p>}
       <div className="thread" role="log" aria-label="Messages">
         <div>
           {!thread.length && !unsent.length && (
-            <p className="empty">Say something sweet. Messages disappear when the room ends.</p>
+            <p className="empty">Say something sweet. Messages disappear when movie night ends.</p>
           )}
           {thread.map((e) =>
             'present' in e ? (

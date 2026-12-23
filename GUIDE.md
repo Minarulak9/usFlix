@@ -13,18 +13,26 @@ Watch the same movie together on two phones. Each phone plays its own copy, and 
 
 > First time? Do this whole guide once with a one-minute clip.
 
+## Set up once
+
+1. Create a free account at [ngrok.com](https://ngrok.com). It gives your room an address both phones can open.
+2. Double-click **Start UsFlix.cmd**. The dashboard opens in your browser.
+3. Under **Set up once**, open the ngrok page, copy your key, paste it in and save.
+
+Keep the key private, like a password. You will not need it again.
+
 ## Movie night
 
 ### On the PC
 
-1. Double-click **Start UsFlix.cmd**. Keep that window open and the PC awake. The dashboard opens in your browser.
-2. Click **Connect phones** and confirm. Wait until a QR code appears. This can take several minutes, because UsFlix waits until the link really works. Do not click **End room** while it is checking.
+1. Double-click **Start UsFlix.cmd**. Keep that window open and the PC awake.
+2. Click **Start movie night** and wait for the QR code.
 3. Scan the QR code with your Android phone and open it in Chrome.
-4. Click **Copy guest invite** and send it to your partner. **It works for one hour**, so send it when you are both ready.
+4. Click **Copy partner’s link** and send it. **It works for one hour**, so send it when you are both ready.
 
 ### On both phones
 
-1. Open the invitation. On the iPhone, use Safari.
+1. Open the link. On the iPhone, use Safari. If a page from ngrok appears first, tap **Visit Site**.
 2. Tap **Join room**.
 3. Tap **Choose local file** and pick the movie. On the iPhone, choose it from **Files**, not Photos.
 4. Tap **Check picture & sound**. If you can see and hear it, tap **I’m ready**.
@@ -49,30 +57,31 @@ When both phones are ready, tap **Start together** on your phone. If you stopped
 
 ## When you finish
 
-Click **Close UsFlix** on the PC dashboard. It saves your place and clears the chat and links. The movie stays on both phones.
+Click **End movie night** on the PC dashboard. It saves your place and clears the chat and links. The movie stays on both phones.
 
-Next time, start again from **Movie night** with new links.
+Next time, start again from **Movie night**. Your partner needs the new link each time.
 
 ## If something goes wrong
 
 | You see | Do this |
 | --- | --- |
-| **This link is used or expired** | On the PC, click **New guest link** or **New host link**, then use the new one |
-| **This site can’t be reached** | Click **End room**, then **Connect phones**, and use the new links. Check that the PC is awake and online |
-| **Its addresses do not work right now** | Cloudflare has a problem. Wait a few minutes, or connect the PC to another internet connection, then click **Connect phones** |
+| **This link is used or expired** | On the PC, open **More options** and make a new link for that phone |
+| **This site can’t be reached** | Check that UsFlix is open and the PC is awake and online |
+| **ngrok did not accept your key** | Copy the key again from the ngrok page and save it on the dashboard |
+| **Your ngrok address is already in use** | UsFlix is open somewhere else. Close it, wait a minute, then click **Start movie night** |
+| **Your free ngrok allowance is used up** | It starts again on the first day of next month |
 | **Different files** | The two copies are not the same. Both download again from the same Drive link |
 | **No sound is playing** or **No picture is showing** | That phone cannot play the file. Use an H.264 MP4 with AAC sound on both phones |
 | **Could not play this file** | Check that the download finished, then try again |
 | **Reconnecting** | Wait a moment. If it does not return, check the internet on the phone and the PC |
-| **This room has ended** | Click **Connect phones** on the PC again and use the new links |
+| **This room has ended** | Click **Start movie night** on the PC again and use the new links |
 | **Playback paused** | Tap **Check picture & sound**, then **I’m ready**, then play |
-| **Cloudflared is not installed** | Run `tools\install-tunnel.ps1` once |
 
 ## Message for your partner
 
-Copy this and send it with the invitation:
+Copy this and send it with the link:
 
-> 1. Open this link in Safari and tap **Join room**.
+> 1. Open this link in Safari. If you see a page from ngrok, tap **Visit Site**. Then tap **Join room**.
 > 2. Tap **Choose local file** and pick the movie from **Files → Downloads**.
 > 3. Tap **Check picture & sound**. If it works, tap **I’m ready**.
 > 4. Turn your phone sideways. I'll start the movie. ❤️

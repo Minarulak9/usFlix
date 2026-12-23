@@ -16,7 +16,7 @@ Two people watch the same downloaded movie on separate networks. One uses Androi
 | Picture and sound | Preserve the original whenever both phones support it. Target 1080p SDR with H.264 video and stereo AAC audio in MP4 for compatibility. |
 | Interaction | Text chat, short voice notes, emoji reactions, a preloaded personal GIF collection, instant gifts and timed surprises. |
 | Hosting | Run the app on the existing Windows PC with an i5 U-series processor and 16 GB RAM. Keep it awake and online during the date. |
-| Connection | Start with a temporary Cloudflare Quick Tunnel for testing. Use a separate invitation for each role. Aim for zero additional monthly cost. |
+| Connection | Use ngrok's free plan with its one fixed address. Use a separate link for each role. Aim for zero additional monthly cost. |
 | Exclusions | No subtitles, live calls, screen sharing, movie streaming, mandatory cloud library, native phone apps or subscriptions in the first release. |
 
 The visuals and priorities are agreed. The stack, timing thresholds, retention limits and hosting choices below are proposed implementation defaults. Neither phone has been tested yet. Local playback removes the need for a continuous movie stream. Device performance, audio interruptions and network delays can still affect the experience.
@@ -50,7 +50,7 @@ The [original image prompts](design/UsFlix-prompts.txt) are saved with the full-
 1. **Prepare one file.** The host tests the movie on both platforms or uses the optional preparation tool in section 06. Keep the original. Transfer the exact same prepared copy to both phones.
 2. **Share the file separately.** Use an existing transfer service for files you can share. [TransferNow](https://www.transfernow.net/en/send-large-files/without-registration) offers links up to 5 GB for seven days on its free tier. For a larger movie, use a suitable existing drive or transfer service. A link is optional if both already have the file.
 3. **Prepare the room.** On the PC, pick a display title, add an optional HTTPS transfer link, choose favorite GIFs and prepare gifts. Store personal assets outside the public web folder.
-4. **Start the session.** The planned Windows launcher starts the server, checks it locally and opens the tunnel. Show the host a local dashboard with a host QR code, **Copy guest invite**, connection status and **Stop room**. Only the guest invitation goes to the partner.
+4. **Start the session.** The planned Windows launcher starts the server. The host then opens the ngrok address from the dashboard. Show the host a local dashboard with a host QR code, **Copy partner's link**, connection status and **End movie night**. Only the guest invitation goes to the partner.
 
 ### On the phones
 
@@ -59,7 +59,7 @@ The [original image prompts](design/UsFlix-prompts.txt) are saved with the full-
 3. Each viewer taps **Choose local file**. The app reads metadata and checks playback locally. The other viewer sees **Choosing file**, **Checking**, **Ready** or **Needs attention**. The room cannot reliably display progress for a download happening on another website.
 4. Each person taps **I'm ready** to enable audio and confirm a short playback check. Show a clear retry button when the browser blocks playback. Only start after both checks pass.
 5. The host taps **Start together**. Both screens count down from three against the same clock. Either person can pause, take a break, skip or seek. A change affects both phones. Volume, overlays and touch lock remain local.
-6. At the end, reveal an optional final letter. **End room** revokes invitations, stops the tunnel and clears session content. The downloaded films remain on the phones until their owners delete them.
+6. At the end, reveal an optional final letter. **End room** revokes invitations, closes the address and clears session content. The downloaded films remain on the phones until their owners delete them.
 
 ### Returning another day
 
@@ -78,7 +78,7 @@ DURING THE DATE
 Android Chrome                         iPhone Safari
 local file → player                    local file → player
        ↕ HTTPS / WebSocket                    ↕
-       └───────── Cloudflare tunnel ──────────┘
+       └────────────── ngrok ───────────────┘
                          ↕
              Windows PC · one Node process
                ├─ Express · UI and media
@@ -93,9 +93,9 @@ local file → player                    local file → player
 | Room control | Small commands, clock samples, readiness, positions, text and media IDs | One shared connection per phone. The server resolves conflicting actions and returns the current state. |
 | Interaction media | Authorized GIFs, photo reveals and voice clips over HTTPS | Load small assets separately. Use an ID in the chat event instead of inserting binary files into playback messages. |
 
-The PC is the only application server. The tunnel provides a public HTTPS route to the viewer app. The PC administration screen stays local on a separate loopback-only listener outside the tunnel. The host's phone gets only the controls required for the date.
+The PC is the only application server. ngrok provides a public HTTPS route to the viewer app. The PC administration screen stays local on a separate loopback-only listener outside ngrok. The host's phone gets only the controls required for the date.
 
-**Failure boundary.** If the external file provider goes offline after both downloads finish, the movie is still available. If the PC, tunnel or a phone loses its connection, coordinated playback and messages are affected. Pause after a short grace period to avoid drifting into different scenes.
+**Failure boundary.** If the external file provider goes offline after both downloads finish, the movie is still available. If the PC, ngrok or a phone loses its connection, coordinated playback and messages are affected. Pause after a short grace period to avoid drifting into different scenes.
 
 ## 05 · Technology choices
 
@@ -109,12 +109,12 @@ The PC is the only application server. The tunnel provides a public HTTPS route 
 | Storage | SQLite plus private folders on the PC | Store small records and asset references. Keep media bytes in files. No separate database service. |
 | Voice | Microphone permission, MediaRecorder, HTML audio | Record on demand, preview locally, then send. Select a supported format at runtime. |
 | Media tools | FFprobe and FFmpeg, only when required | Inspect or prepare movie files offline and convert incompatible voice notes if testing requires it. |
-| Remote access | Cloudflared Quick Tunnel over HTTPS | Test from separate networks without router changes. Keep the connection method replaceable. |
+| Remote access | ngrok free plan over HTTPS | Test from separate networks without router changes. Keep the connection method replaceable. |
 | Startup | Windows launcher and local dashboard | Start, show invite links, check health and stop only this project's processes. |
 
 **Keep the first build small.** Use one project, one room and one server. Skip Docker, Redis, live transcoding, WebRTC, adaptive streaming, custom transfer infrastructure and a service worker. Add home-screen installation only if a stable address is adopted and it helps both viewers.
 
-**Connection trade-off.** [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) are for testing. The public address changes on restart, uptime is not guaranteed and the service limits simultaneous requests. No speed or unlimited-transfer assumption is needed. If a reusable address becomes important, evaluate a named tunnel with a domain or [ngrok's assigned domain and usage limits](https://ngrok.com/docs/pricing-limits/free-plan-limits). Keep the film outside either tunnel.
+**Connection trade-off.** The first build used temporary Cloudflare addresses. On December 23, 2026 none of them became reachable, so UsFlix now uses ngrok. Its free plan gives one fixed address and [1 GB of data and 20,000 requests a month](https://ngrok.com/docs/pricing-limits/free-plan-limits), and shows a one-time notice page before the app. Keep the film outside this connection.
 
 ## 06 · Movie preparation and readiness
 
@@ -159,7 +159,7 @@ The proposed goal is a playback gap below 200 ms for at least 95% of steady-stat
 | Connection returns | Fetch the authoritative state, refresh clock estimates, discard stale commands and resume only after both are ready. |
 | Call, lock screen or background suspension | Handle visibility and media interruption events when available. A missing heartbeat is the fallback. Recheck audio and time on return. |
 | Refresh or lost file access | Preserve room position, request local file selection again and validate before resuming. |
-| PC or tunnel restarts | Stop the old session. Create fresh links and offer the last saved position for the same file. |
+| PC or UsFlix restarts | Stop the old session. Create fresh links and offer the last saved position for the same file. |
 | Both viewers act at once | Apply the first valid command for the current revision. Both screens converge on the same server response. |
 
 ## 08 · Chat, voice notes and GIFs
@@ -194,10 +194,10 @@ These times and messages are examples. The first release needs hearts, a letter 
 
 ### Room access
 
-- The tunnel URL is public. Require separate random, expiring invitations for host and guest. Exchange each invitation after an explicit join action for a role-bound session. Prevent link preview bots from consuming an invite. Remove the token from the address bar after joining.
+- The ngrok address is public. Require separate random, expiring invitations for host and guest. Exchange each invitation after an explicit join action for a role-bound session. Prevent link preview bots from consuming an invite. Remove the token from the address bar after joining.
 - Limit the room to two active viewer roles. Allow a reconnect using the existing session. Let the PC owner revoke and reissue a guest invite. Validate every privileged operation and media request on the server.
 - Keep credentials, invite tokens, chat and private file names out of logs. Use HTTPS, same-origin requests, secure session cookies and input and upload limits. Render messages as text. Only allow HTTPS download links and do not fetch them through the server.
-- The PC handles room content and the tunnel provider carries traffic. HTTPS does not make the room end-to-end encrypted. The external file provider has its own retention and sharing rules.
+- The PC handles room content and ngrok carries traffic. HTTPS does not make the room end-to-end encrypted. The external file provider has its own retention and sharing rules.
 
 ### Proposed storage defaults
 
@@ -227,7 +227,7 @@ Retention and host-only surprise controls are reversible starting choices. Endin
 
 | Stage | Build | Finish when |
 | --- | --- | --- |
-| 1 · Prove playback | Minimal two-person room, invitations, tunnel, local file picker, shared clock, controls, one voice-note exchange | The real Android and iPhone can play with sound, pause, seek, exchange a voice clip and recover across different networks. |
+| 1 · Prove playback | Minimal two-person room, invitations, ngrok, local file picker, shared clock, controls, one voice-note exchange | The real Android and iPhone can play with sound, pause, seek, exchange a voice clip and recover across different networks. |
 | 2 · Shape the experience | Waiting room, readiness, countdown, landscape controls, connection indicator and resume | The approved screens work at phone sizes and survive rotation, refresh and interrupted playback. |
 | 3 · Add conversation | Text, voice preview, emoji, preloaded GIFs, quiet mode and reduced motion | Both people can react without sustained stutter or accidental seeks. Denying microphone access is safe. |
 | 4 · Add surprises | Private editor, preview, immediate and scheduled hearts, letters and photos | A guest cannot inspect pending surprises. Trigger, pause, skip, rewind and reconnect behave as specified. |
@@ -246,7 +246,7 @@ Desktop results are in [HANDOFF.md](HANDOFF.md). These boxes stay open until bot
 - [ ] Test guest access to the host editor and unreleased files, a third viewer, expired invites, link previews, closing the room and cleanup after a crash.
 - [ ] Verify each timed surprise fires once, respects pauses and can be dismissed. Confirm a guest can finish the movie with overlays hidden.
 
-**Release decision.** Start with stage 1. If a phone cannot consistently play the same movie with sound and recover after interruptions, fix that before polishing effects. Decide on a stable tunnel address only after the two-phone trial. No paid hosting, domain purchase or public deployment is required to review this plan.
+**Release decision.** Start with stage 1. If a phone cannot consistently play the same movie with sound and recover after interruptions, fix that before polishing effects. No paid hosting, domain purchase or public deployment is required to review this plan.
 
 ## 12 · Implementation references
 
@@ -255,4 +255,4 @@ Desktop results are in [HANDOFF.md](HANDOFF.md). These boxes stay open until bot
 - [Microphone access requirements](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia) and [recording format detection](https://developer.mozilla.org/en-US/docs/Web/API/MediaRecorder/isTypeSupported_static) inform voice-note testing.
 - [Socket.IO recovery](https://socket.io/docs/v4/connection-state-recovery/) and [delivery guarantees](https://socket.io/docs/v4/delivery-guarantees/) explain why a reconnect needs an explicit state check.
 - [FFmpeg stream copy](https://ffmpeg.org/ffmpeg.html#Streamcopy) describes how compatible tracks can be preserved.
-- [Cloudflare WebSockets](https://developers.cloudflare.com/network/websockets/) and [Quick Tunnel limitations](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) cover the proposed test connection.
+- [ngrok free plan limits](https://ngrok.com/docs/pricing-limits/free-plan-limits) cover the connection between the phones and the PC.

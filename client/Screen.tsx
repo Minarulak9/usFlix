@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowClockwise,
   ArrowCounterClockwise,
@@ -16,6 +16,7 @@ import {
   SpeakerHigh,
   SpeakerSlash,
   CheckCircle,
+  X,
 } from '@phosphor-icons/react'
 import type { Role, Seat, Command, Emoji } from '../shared/room'
 import { QuickEmoji } from './Reactions'
@@ -49,8 +50,46 @@ export function useWakeLock(active: boolean) {
     }
   }, [active])
 }
-export function SeatRow({ role, seat, you }: { role: Role; seat?: Seat; you: boolean }) {
-  const ok = seat?.ready && seat.online
+// Every dialog opens, closes and starts with a title the same way.
+export function Sheet({
+  title,
+  close,
+  closeLabel,
+  className,
+  children,
+}: {
+  title: string
+  close: () => void
+  closeLabel: string
+  className?: string
+  children: ReactNode
+}) {
+  const box = useRef<HTMLDialogElement>(null)
+  useEffect(() => box.current?.showModal(), [])
+  return (
+    <dialog ref={box} className={className} onCancel={close} aria-label={title}>
+      <div className="sheetTop">
+        <h2>{title}</h2>
+        <button aria-label={closeLabel} onClick={close}>
+          <X />
+        </button>
+      </div>
+      {children}
+    </dialog>
+  )
+}
+export function SeatRow({
+  role,
+  seat,
+  you,
+  different,
+}: {
+  role: Role
+  seat?: Seat
+  you: boolean
+  different: boolean
+}) {
+  const ok = seat?.ready && seat.online && !different
   const label = !seat?.online
     ? seat?.file
       ? 'Reconnecting'
@@ -59,11 +98,13 @@ export function SeatRow({ role, seat, you }: { role: Role; seat?: Seat; you: boo
       ? 'Checking file'
       : seat.reselect
         ? 'Choose file again'
-        : ok
-          ? 'Ready'
-          : seat.file
-            ? 'Checking sound'
-            : 'Choosing a file'
+        : different
+          ? 'Not the same file'
+          : ok
+            ? 'Ready'
+            : seat.file
+              ? 'Checking sound'
+              : 'Choosing a file'
   return (
     <div className="row person">
       <div className={'avatar ' + role} aria-hidden="true" />
@@ -230,7 +271,7 @@ export function Controls({
           </button>
         )}
         <button
-          aria-label={full ? 'Exit cinema' : 'Expand cinema'}
+          aria-label={full ? 'Exit cinema' : 'Enter cinema'}
           onClick={() => {
             setFull(!full)
             reveal()

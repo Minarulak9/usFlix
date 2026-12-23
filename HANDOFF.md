@@ -1,6 +1,6 @@
 # UsFlix · Where to continue
 
-**The software for all five phases was built by December 23, 2026.** It works in two desktop Chrome sessions, and automated tests rehearse two dates with a restart between them. **Nothing has been verified on a real iPhone or Android phone yet, and no phone has joined through a real Cloudflare address since the Phase 5 changes.** Phase 5 is finished only after one full movie night on both phones.
+**The software for all five phases was built by December 23, 2026.** It works in two desktop Chrome sessions, and automated tests rehearse two dates with a restart between them. **Nothing has been verified on a real iPhone or Android phone yet, and the ngrok connection has only run against a stand-in.** Phase 5 is finished only after one full movie night on both phones.
 
 ## Start and verify
 
@@ -59,19 +59,20 @@ Two Chrome sessions on one PC, with simulated network delay and a guest clock th
 
 - `Start UsFlix.cmd` runs `tools/launch.mjs`, which checks Node, looks for a running copy, installs or builds only when files changed, then starts the server.
 - `server/main.ts` claims both ports before it opens any saved data. Opening surprises returns scheduled ones to drafts, so a second copy must never get that far.
-- `endRoom()` is the only full cleanup. A failed tunnel keeps the title and link. Both save the position.
-- On December 23, 2026 Cloudflare accepted four real tunnels in a row but published none of their addresses, over QUIC and HTTP/2, so phones saw "site can't be reached". `server/reach.ts` now asks public resolvers over HTTPS and then fetches `/api/up` through Cloudflare before the dashboard shows anything. [Others report](https://github.com/cloudflare/cloudflared/issues/1838) the same since mid-December, with addresses appearing minutes late, so one tunnel gets 6 minutes before a second is tried. **It correctly refused real dead addresses, but has not yet seen a working one.**
-- It never uses this PC's own lookup, which would remember a "not found" answer. If the resolvers are blocked, the link is shown with a warning.
+- `endRoom()` is the only full cleanup. A failed connection keeps the title and download link. Both save the position.
+- `server/address.ts` opens the ngrok address inside the server process, using the official `@ngrok/ngrok` package. It fetches `/api/up` through the public address before the dashboard shows any link. Temporary Cloudflare addresses were used first, but on December 23, 2026 none became reachable.
+- The key is in `data/ngrok.key`. Never log it, return it from `/room` or put it in a test.
+- ngrok may show a one-time notice page, which could drop the part of a link after `#`. The app then asks the viewer to tap the link again.
 - `/room` reads the address and links without a pause in between. A pause once paired a new address with cancelled links.
-- On Windows, cloudflared stops with the server, even after a crash. The rehearsal test checks this with a stand-in process.
+- The address closes with the server, because ngrok runs inside it.
 - Phones receive a `closed` reason before a planned disconnect. After a restart they ask `/api/me` and stop retrying when their seat is gone.
-- `USFLIX_RESOLVER`, `USFLIX_EDGE` and `USFLIX_PATIENCE` point the address check at a stand-in. `USFLIX_TUNNEL` replaces cloudflared with a script in tests. `USFLIX_OPEN=0` keeps the browser closed.
+- `USFLIX_NGROK` replaces ngrok with a stand-in module in tests, and `USFLIX_KEY_FILE` points them at another key. `USFLIX_OPEN=0` keeps the browser closed.
 
 ## The real movie night
 
 1. Finish the phone checklist above with a short clip.
-2. Watch one full movie from **Start UsFlix.cmd** to **Close UsFlix**. Note any stall, drift, heat or battery problem and the movie time.
+2. Watch one full movie from **Start UsFlix.cmd** to **End movie night**. Note any stall, drift, heat or battery problem and the movie time.
 3. Start a second evening. Check for old messages, links or opened surprises, and that **Continue together** offers the right moment.
-4. Then decide whether a changing address is a nuisance. A fixed one needs a domain with a named Cloudflare tunnel, or an ngrok account.
+4. Check the data used that evening on the ngrok dashboard. The free plan allows 1 GB a month.
 
-Do not commit personal media, databases, invitations or tunnel binaries. No subtitles or live calls are planned.
+Do not commit personal media, databases, links or the ngrok key. No subtitles or live calls are planned.

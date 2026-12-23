@@ -33,6 +33,10 @@ export class Player {
   unlocked = false
   offset = 0
   connected = false
+  // The seat is gone for good. Only a new link brings this phone back.
+  over = false
+  // The sound check found no sound or no picture in this file.
+  unplayable = false
   private samples: { rtt: number; offset: number }[] = []
   private timers: number[] = []
   private start?: number
@@ -100,12 +104,13 @@ export class Player {
       clearTimeout(this.start)
       this.dropping = window.setTimeout(() => this.freeze(), 3000)
       if (reason === 'io server disconnect') {
+        this.over = true
         this.freeze()
         this.notes([])
         this.notify(
-          this.closing === 'ended'
-            ? 'Movie night has ended. Ask for a new link next time. Your movie is still on this phone.'
-            : 'This invitation was replaced. Ask for a new link.',
+          (this.closing === 'ended'
+            ? 'Movie night has ended. Your movie file is still on this phone. Next time, '
+            : 'This link was replaced. To come back, ') + this.renew,
         )
       }
     })
@@ -135,24 +140,31 @@ export class Player {
     this.timers.push(window.setInterval(ping, 8000), window.setInterval(this.correct, 750))
     s.connect()
   }
+  private get renew() {
+    return this.role === 'host' ? 'scan the new QR code on the PC.' : 'ask your partner for a new link.'
+  }
   // A restarted server no longer knows this seat, so retrying would never succeed.
   private async checkRoom() {
     if (this.asking) return
     this.asking = true
     try {
       const r = await fetch('/api/me', { signal: AbortSignal.timeout(5000) })
-      // Cloudflare answers for a closed tunnel with an error page of its own.
+      // After the PC stops, the public address still answers with an error page of its own.
       if (!r.ok) throw Error()
       if ((await r.json()).role === null) {
         clearTimeout(this.retryConnection)
         this.socket.disconnect()
         this.freeze()
-        this.notify('This room has ended. Ask for a new link.')
+        this.over = true
+        this.notify('This room has ended. To come back, ' + this.renew)
       }
     } catch {
       if (this.lostAt && Date.now() - this.lostAt > 20000 && !this.warned && !this.connected) {
         this.warned = true
-        this.notify('Still trying to reach the room. If this lasts, ask for a new link.')
+        this.notify(
+          'Still trying to reach the room. If this lasts, ' +
+            (this.role === 'host' ? 'check that UsFlix is running on the PC.' : this.renew),
+        )
       }
     }
     this.asking = false
@@ -226,6 +238,7 @@ export class Player {
     clearTimeout(this.previewTimer)
     this.preview('off')
     this.unlocked = false
+    this.unplayable = false
     this.movie = undefined
     this.freeze()
     clearTimeout(this.start)
@@ -236,6 +249,7 @@ export class Player {
     const file = this.movie
     if (!file) return
     clearTimeout(this.previewTimer)
+    this.unplayable = false
     this.notify('')
     const attempt = ++this.attempt
     this.preview('starting')
@@ -261,10 +275,11 @@ export class Player {
       webkitAudioDecodedByteCount?: number
       audioTracks?: { length: number }
     }
-    const advice = ' on this phone. Choose a copy with H.264 video and AAC sound on both phones.'
-    if (!v.videoHeight) this.notify('No picture is showing' + advice)
-    else if (v.webkitAudioDecodedByteCount === 0 || v.audioTracks?.length === 0)
-      this.notify('No sound is playing' + advice)
+    const advice = ' on this phone. You both need an MP4 with H.264 video and AAC sound.'
+    const silent = v.webkitAudioDecodedByteCount === 0 || v.audioTracks?.length === 0
+    this.unplayable = !v.videoHeight || silent
+    if (this.unplayable)
+      this.notify((v.videoHeight ? 'No sound is playing' : 'No picture is showing') + advice)
   }
   finishPreview() {
     this.attempt++

@@ -82,6 +82,7 @@ test('two seats converse without touching playback', { timeout: 15000 }, async (
       DESK_PORT: '4230',
       ROOM_PORT: '4231',
       USFLIX_DB: ':memory:',
+      USFLIX_KEY_FILE: join(dir, 'ngrok.key'),
       USFLIX_GIFS: dir,
       USFLIX_SURPRISES: dir,
     },

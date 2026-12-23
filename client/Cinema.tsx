@@ -108,7 +108,9 @@ export function Cinema({ role }: { role: Role }) {
   const active = !!(loaded && started && me?.ready && !different)
   const wide = active && full
   const testing = preview === 'playing' || preview === 'starting'
-  const titleText = state?.details.title || name || 'Choose a movie'
+  const over = !!controller.current?.over,
+    unplayable = !!controller.current?.unplayable
+  const titleText = state?.details.title || name || (over ? 'Movie night' : 'Choose a movie')
   useWakeLock(playing && active && online)
   function reveal() {
     show(true)
@@ -320,8 +322,9 @@ export function Cinema({ role }: { role: Role }) {
       clearTimeout(timeout.current)
       p().reset()
       check(false)
+      title('')
       notify(
-        'Could not play this file. Open the room in Safari or Chrome, then select a fully downloaded H.264 MP4 with AAC audio. You can try another file below.',
+        'Could not play this file. Check that it finished downloading. It should be an MP4 with H.264 video and AAC sound, opened in Safari or Chrome.',
       )
       URL.revokeObjectURL(src)
       url.current = ''
@@ -363,12 +366,18 @@ export function Cinema({ role }: { role: Role }) {
   const hint =
     error ||
     (!online
-      ? 'Reconnecting to your room…'
+      ? 'Reconnecting. This usually takes a few seconds.'
       : different
-        ? 'Your copies differ. Choose the same file on both phones.'
+        ? 'You each have a different copy. Choose the same movie file on both phones.'
         : them?.file && !them.online
-          ? 'Partner disconnected. Waiting for them to return.'
+          ? 'Your partner lost the connection. The movie waits until they are back.'
           : state?.reason || '')
+  // What this phone is waiting for, once its own steps are done.
+  const waiting = !them?.online
+    ? 'You are all set. Waiting for your partner to join.'
+    : them.file && !them.reselect
+      ? 'You are all set. Your partner is checking the picture and sound.'
+      : 'You are all set. Your partner is choosing the movie file.'
   const pick = () => input.current?.click()
   const resume = (!started && together && state?.resume) || 0
   const download = state?.details.download
@@ -503,34 +512,52 @@ export function Cinema({ role }: { role: Role }) {
           )}
         </div>
         <div className="content">
-          <small>{testing ? 'SOUND CHECK' : active ? 'NOW PLAYING' : 'TONIGHT’S MOVIE'}</small>
+          <small>
+            {testing
+              ? 'SOUND CHECK'
+              : active && !over
+                ? playing
+                  ? 'NOW PLAYING'
+                  : 'PAUSED'
+                : 'TONIGHT’S MOVIE'}
+          </small>
           <h1>{titleText}</h1>
           {loaded ? (
             <p className="meta row">
               <FilmStrip /> {time(duration)}
-              {resolution > 0 ? '  ·  ' + resolution + 'p' : ''} <span>On this phone</span>
+              {resolution > 0 ? '  ·  ' + resolution + 'p' : ''}{' '}
+              {!different && !over && !playing && !testing && (
+                <button onClick={pick}>
+                  <FileVideo />
+                  Change file
+                </button>
+              )}
             </p>
           ) : (
-            <p className="sub">
-              {checking
-                ? 'Checking your local copy…'
-                : 'Choose the same downloaded file on both phones. Your movie stays on your device.'}
-            </p>
+            !error && (
+              <p className="sub">
+                {checking
+                  ? 'Checking your movie file…'
+                  : 'Choose the movie file you downloaded. You both need the same one. It stays on your phone.'}
+              </p>
+            )
           )}
           {loaded && state?.details.title && <p className="filename">{name}</p>}
-          <div className="seats" aria-live="polite">
-            <SeatRow seat={me} role={role} you />
-            <SeatRow seat={them} role={other(role)} you={false} />
-          </div>
+          {!over && (
+            <div className="seats" aria-live="polite">
+              <SeatRow seat={me} role={role} you different={different} />
+              <SeatRow seat={them} role={other(role)} you={false} different={different} />
+            </div>
+          )}
           {hint && <p role="status">{hint}</p>}
-          {!loaded || different ? (
+          {over ? null : !loaded || different ? (
             <>
               <button className="main" disabled={disabled} onClick={pick}>
                 <FileVideo />
                 {checking ? 'Checking file…' : different ? 'Choose another file' : 'Choose local file'}
               </button>
               {download && (
-                <a className="get" href={download} target="_blank" rel="noopener noreferrer">
+                <a className="second" href={download} target="_blank" rel="noopener noreferrer">
                   <DownloadSimple />
                   Get movie · {new URL(download).hostname}
                 </a>
@@ -548,13 +575,23 @@ export function Cinema({ role }: { role: Role }) {
               </button>
             ) : (
               <>
+                {unplayable && (
+                  <button className="main" onClick={pick}>
+                    <FileVideo />
+                    Choose another file
+                  </button>
+                )}
                 <p className="cue">Can you see and hear the preview?</p>
-                <button className="main" disabled={!online} onClick={() => p().confirm()}>
+                <button
+                  className={unplayable ? 'second' : 'main'}
+                  disabled={!online}
+                  onClick={() => p().confirm()}
+                >
                   <Check weight="bold" />
                   I’m ready
                 </button>
                 {!testing && (
-                  <button className="again" onClick={() => p().testSound()}>
+                  <button className="second" onClick={() => p().testSound()}>
                     <ArrowCounterClockwise />
                     Replay preview
                   </button>
@@ -568,23 +605,24 @@ export function Cinema({ role }: { role: Role }) {
                 disabled={!together || role !== 'host'}
                 onClick={() => p().command(resume ? 'resume' : 'play')}
               >
-                <Play weight="fill" />
+                {together && role === 'host' && <Play weight="fill" />}
                 {!together
                   ? 'Waiting for partner'
                   : role === 'host'
                     ? resume
                       ? 'Continue together · ' + time(resume)
                       : 'Start together'
-                    : 'Waiting for host'}
+                    : 'Waiting for your partner to start'}
               </button>
+              {!together && !hint && <p className="cue">{waiting}</p>}
               {!!resume &&
                 (role === 'host' ? (
-                  <button className="again" onClick={() => p().command('play')}>
+                  <button className="second" onClick={() => p().command('play')}>
                     <ArrowCounterClockwise />
                     Start from beginning
                   </button>
                 ) : (
-                  <p className="cue">Last watched together at {time(resume)}</p>
+                  <p className="cue">You stopped last time at {time(resume)}</p>
                 ))}
             </>
           ) : (
@@ -602,32 +640,28 @@ export function Cinema({ role }: { role: Role }) {
               </button>
             </>
           )}
-          <footer className="row justify-between">
-            {loaded && (
-              <button onClick={pick} disabled={playing || checking || testing}>
-                <FileVideo />
-                Change file
+          {!over && (
+            <footer className="row justify-between">
+              <button onClick={() => chat(true)} disabled={testing}>
+                <ChatCircle />
+                {unreadChat ? 'New message' : 'Chat'}
               </button>
-            )}
-            <button onClick={() => chat(true)} disabled={testing}>
-              <ChatCircle />
-              {unreadChat ? 'New message' : 'Chat'}
-            </button>
-            <button onClick={() => voice(true)} disabled={!online || testing}>
-              <Microphone />
-              {unreadNote ? 'New voice note' : 'Voice notes'}
-            </button>
-            {role === 'host' && (
-              <button onClick={() => openPanel('surprises')} disabled={testing}>
-                <GiftIcon />
-                {planAlert ? 'Surprise skipped' : 'Surprises'}
+              <button onClick={() => voice(true)} disabled={!online || testing}>
+                <Microphone />
+                {unreadNote ? 'New voice note' : 'Voice notes'}
               </button>
-            )}
-          </footer>
+              {role === 'host' && (
+                <button onClick={() => openPanel('surprises')} disabled={testing}>
+                  <GiftIcon />
+                  {planAlert ? 'Surprise skipped' : 'Surprises'}
+                </button>
+              )}
+            </footer>
+          )}
           {online && rtt !== undefined && (
             <div className={'latency ' + (longLatency ? 'slow' : '')}>
               <i />
-              {longLatency ? 'Slow connection' : 'Connected'} · {rtt} ms to room
+              {longLatency ? 'Slow connection' : 'Connected'} · {rtt} ms
             </div>
           )}
         </div>

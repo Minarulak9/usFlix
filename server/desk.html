@@ -3,296 +3,515 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>UsFlix · Room controls</title>
+    <title>UsFlix · Movie night</title>
     <style>
+      /* Colours, radii and buttons follow client/style.css so the PC and the phones look alike. */
+      :root {
+        color-scheme: dark;
+        --rose: #ff819e;
+        --mint: #91f4cf;
+        --line: #37303d;
+        --soft: #c1b9c7;
+      }
       * {
         box-sizing: border-box;
       }
       body {
+        display: flow-root;
         margin: 0;
-        background: #0e0d13;
-        color: #fff6fa;
+        min-height: 100dvh;
+        background: radial-gradient(ellipse at 45% 15%, #311d37, #0b0a10 80%) fixed #0b0a10;
+        color: #fff8fb;
         font:
-          16px/1.45 system-ui,
+          16px/1.5 system-ui,
           sans-serif;
       }
       main {
-        width: min(100% - 48px, 940px);
-        margin: 28px auto;
+        width: min(100% - 24px, 460px);
+        margin: 24px auto;
+        border: 1px solid var(--line);
+        border-radius: 28px;
+        overflow: hidden;
+        background: #100d14;
+        box-shadow: 0 16px 80px #0005;
       }
-      header,
-      .row,
-      footer,
-      .logo {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-      }
-      .logo {
-        font-size: 26px;
-        letter-spacing: -1px;
-        font-weight: 750;
-      }
-      header span,
-      small {
-        color: #c7bfcd;
-        font-size: 14px;
-      }
-      .hero {
-        position: relative;
-        margin: 24px 0 30px;
-        padding: 48px 36px 28px;
-        border-radius: 24px;
+      .art {
+        height: 190px;
+        padding: 16px 22px;
         background:
-          linear-gradient(90deg, #0f0a1ddd, transparent 75%),
-          linear-gradient(transparent 40%, #120c1c96),
-          url(/art) center 38% / cover;
-        background-size:
-          100% 100%,
-          100% 100%,
-          max(100%, 1420px) auto;
+          linear-gradient(#100d14b3, transparent 45%, #100d14dd 80%, #100d14),
+          url(/art) center -91px / 860px auto;
+      }
+      /* The QR code and the partner's link need the space more than the picture does. */
+      [data-phase="online"] .art,
+      [data-phase="setup"] .art {
+        height: 106px;
+        background-image: linear-gradient(#100d14b3, #100d1480 35%, #100d14d9 62%, #100d14), url(/art);
         background-position:
           center,
-          center,
-          center 36%;
+          center -112px;
       }
-      h1 {
-        font: italic bold clamp(38px, 5vw, 56px)/1.06 Georgia;
-        margin: 10px 0 18px;
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 25px;
+        font-weight: 740;
         letter-spacing: -1px;
       }
+      .content {
+        position: relative;
+        margin-top: -46px;
+        padding: 0 24px 20px;
+      }
+      #mode {
+        display: block;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 1.2px;
+        color: #ffbecd;
+        text-shadow: 0 0 6px #100d14;
+      }
+      h1 {
+        font:
+          italic bold 34px/1.12 Georgia,
+          serif;
+        letter-spacing: -1px;
+        margin: 4px 0 8px;
+        outline: none;
+      }
       h2 {
-        font-size: 21px;
+        font-size: 17px;
         margin: 0;
+        flex: 1;
+      }
+      h3 {
+        font-size: 15px;
+        margin: 0 0 4px;
       }
       p {
-        margin: 10px 0 18px;
-        color: #c7bfcd;
+        margin: 0 0 14px;
+        color: var(--soft);
       }
-      .hero p {
-        max-width: 370px;
-        color: white;
-        margin: 0 0 20px;
+      p:empty {
+        display: none;
       }
-      .hero b {
-        font-size: 12px;
-        letter-spacing: 1.7px;
-        color: #ff98b1;
+      .hint {
+        font-size: 14px;
+        margin: 0 0 10px;
+      }
+      #status,
+      .result {
+        color: #ffbecd;
       }
       button,
-      a {
-        cursor: pointer;
-        border: none;
-        color: #fceaf0;
-        font: 600 15px system-ui;
+      a.button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 46px;
+        padding: 8px 16px;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: #231d2a;
+        color: #fff8fb;
+        font: 600 15px/1.3 system-ui;
+        text-align: center;
         text-decoration: none;
-        background: #302936;
-        border-radius: 13px;
-        padding: 13px 18px;
+        cursor: pointer;
       }
       button:hover,
-      a:hover {
+      a.button:hover {
         filter: brightness(1.15);
       }
       button:disabled {
-        opacity: 0.7;
+        opacity: 0.52;
+        cursor: default;
       }
       button.main {
-        background: #ff819e;
-        color: #210d19;
+        border: 0;
+        background: linear-gradient(108deg, #ff87a1, #ff6387);
+        color: #220d19;
+        font-weight: 740;
       }
-      #status {
-        color: #ffb4c5;
+      .wide {
+        width: 100%;
       }
-      #status:empty {
-        display: none;
+      .big {
+        min-height: 54px;
+        font-size: 17px;
       }
-      section {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 20px;
+      button.plain {
+        border-color: transparent;
+        background: none;
+        color: #ded7e5;
       }
-      article {
-        border: 1px solid #362f3e;
-        border-radius: 20px;
-        background: #18151e;
-        padding: 24px;
-      }
-      article span {
-        font-size: 14px;
-        color: #91f4cf;
-      }
-      article small {
-        display: block;
-      }
-      article .row {
-        flex-wrap: wrap;
-      }
-      article p {
-        min-height: 46px;
-      }
-      #qr {
-        width: 184px;
-        max-width: 100%;
-        border-radius: 10px;
-      }
-      footer {
-        margin: 22px 0;
-      }
-      footer button,
-      .new {
+      a {
         color: #ff9db3;
-        background: transparent;
-        padding: 12px 0;
+      }
+      :focus-visible {
+        outline: 3px solid var(--mint);
+        outline-offset: 2px;
+      }
+      ol {
+        margin: 0 0 12px;
+        padding-left: 22px;
+        color: var(--soft);
+      }
+      ol a {
+        display: inline-block;
+        margin: -10px 0;
+        padding: 10px 0;
+        font-weight: 600;
+      }
+      label {
+        display: block;
+        margin-bottom: 12px;
+        font-size: 14px;
+        color: #e6dce9;
       }
       input {
-        background: #100d14;
-        color: white;
-        border: 0;
+        display: block;
         width: 100%;
+        min-height: 46px;
+        margin-top: 5px;
+        padding: 10px 14px;
+        border: 1px solid #5b4e60;
+        border-radius: 14px;
+        background: #19151f;
+        color: #fff8fb;
+        font: inherit;
+        font-size: 16px;
+      }
+      .card {
+        margin-bottom: 10px;
+        padding: 12px 16px;
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        background: #19151f;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .number {
+        flex: none;
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: #3b2c3d;
+        color: #ffbecd;
         font-size: 14px;
-        padding: 12px;
+        font-weight: 700;
+        line-height: 26px;
+        text-align: center;
+      }
+      .state {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--soft);
+      }
+      .state.ok {
+        color: var(--mint);
+      }
+      .state.bad {
+        color: #ffbecd;
+      }
+      .card .hint {
+        margin: 6px 0;
+      }
+      .scan {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        margin-top: 8px;
+      }
+      .scan .hint {
+        margin: 0;
+      }
+      #qr {
+        display: block;
+        width: 164px;
+        height: 164px;
+        flex: none;
+        border-radius: 12px;
+      }
+      #renewHost,
+      #renewGuest {
+        margin-top: 10px;
+      }
+      #both {
+        padding: 12px 16px;
+        border: 1px solid #91f4cf66;
+        border-radius: 18px;
+        color: var(--mint);
+        font-weight: 600;
+      }
+      .bar {
+        height: 6px;
+        margin: 4px 0 14px;
+        border-radius: 6px;
+        overflow: hidden;
+        background: var(--line);
+      }
+      .bar::after {
+        content: "";
+        display: block;
+        width: 40%;
+        height: 100%;
+        border-radius: 6px;
+        background: var(--rose);
+        animation: slide 1.6s ease-in-out infinite alternate;
+      }
+      @keyframes slide {
+        to {
+          transform: translateX(150%);
+        }
+      }
+      #more {
+        margin-top: 8px;
+        border-top: 1px solid var(--line);
+      }
+      summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 48px;
+        padding: 0 4px;
+        border-radius: 12px;
+        font-size: 15px;
+        font-weight: 600;
+        color: #ded7e5;
+        cursor: pointer;
+      }
+      summary::after {
+        content: "+";
+        font-size: 22px;
+        font-weight: 400;
+      }
+      [open] > summary::after {
+        content: "–";
+      }
+      .group {
+        padding: 14px 4px;
+        border-top: 1px solid var(--line);
+      }
+      .group .row {
+        margin-top: 8px;
+      }
+      .group .row > :not(.state) {
+        flex: 1;
+      }
+      #awake {
+        margin: 6px 0 0;
+        font-size: 13px;
+        text-align: center;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
       }
       [hidden] {
         display: none !important;
       }
-      @media (max-width: 680px) {
+      @media (max-width: 500px) {
         main {
-          width: 92%;
+          width: 100%;
+          min-height: 100dvh;
+          margin: 0;
+          border: 0;
+          border-radius: 0;
         }
-        .hero {
-          padding: 28px 24px;
+        .content {
+          padding: 0 16px 18px;
         }
-        section {
-          grid-template-columns: 1fr;
-        }
-        header span {
-          font-size: 12px;
+        h1 {
+          font-size: 30px;
         }
       }
-      details {
-        margin: 18px 0 26px;
-        padding: 18px 24px;
-        border: 1px solid #362f3e;
-        border-radius: 18px;
-        background: #18151e;
+      @media (max-width: 400px) {
+        .scan {
+          flex-direction: column;
+          gap: 8px;
+        }
+        #qr {
+          width: 184px;
+          height: 184px;
+        }
+        .group .row {
+          flex-wrap: wrap;
+        }
+        .group .row > :not(.state) {
+          flex: 1 1 100%;
+        }
       }
-      summary {
-        font-weight: 650;
-        cursor: pointer;
-      }
-      form {
-        display: grid;
-        grid-template-columns: 2fr 3fr auto;
-        align-items: end;
-        gap: 14px;
-        margin: 12px auto;
-      }
-      form input {
-        display: block;
-        box-sizing: border-box;
-        margin-top: 5px;
-        font: inherit;
-        border: 1px solid #4d414f;
-        border-radius: 10px;
-      }
-      form label {
-        font-size: 14px;
-        color: #e6dce9;
-      }
-      #movieStatus {
-        color: #ffb6c7;
-      }
-      @media (max-width: 700px) {
-        form {
-          grid-template-columns: 1fr;
+      @media (prefers-reduced-motion: reduce) {
+        .bar::after {
+          width: 100%;
+          opacity: 0.6;
+          animation: none;
         }
       }
     </style>
   </head>
-  <body>
+  <body data-phase="loading">
     <main>
-      <header>
-        <div class="logo">
-          <svg width="34" viewBox="0 0 32 32" fill="none" stroke="#ff7599" stroke-width="2.4">
+      <div class="art">
+        <div class="brand">
+          <svg
+            width="33"
+            viewBox="0 0 32 32"
+            fill="none"
+            stroke="#ff668d"
+            stroke-width="2.4"
+            aria-hidden="true"
+          >
             <path d="M16 28 4 16C-4 6 9 -1 16 7 23 -1 36 6 28 16Z" />
             <path d="M14 11 21 15 14 19Z" stroke-linejoin="round" stroke-width="1.7" /></svg
           >UsFlix
         </div>
-        <span>Room controls · This PC only</span>
-      </header>
-      <div class="hero">
-        <b id="mode">LOCAL PREVIEW</b>
-        <h1>Movie night<br />for two</h1>
-        <p id="description">
-          Open a temporary Cloudflare tunnel to connect both phones over different networks.
-        </p>
-        <button id="connect" class="main">Connect phones</button>
       </div>
-      <p id="status" role="status"></p>
-      <details hidden id="setup">
-        <summary>Tonight’s movie · Optional setup</summary>
-        <form id="details">
-          <label>Display title<input id="title" maxlength="100" placeholder="Movie name" /></label>
+      <div class="content">
+        <span id="mode">PRIVATE CINEMA</span>
+        <h1 id="heading" tabindex="-1">Movie night for two</h1>
+        <p id="sub"></p>
+        <p id="status" role="status"></p>
+        <span id="announce" class="sr-only" role="status"></span>
+
+        <form id="setup" hidden>
+          <ol>
+            <li>
+              <a
+                id="keyLink"
+                href="https://dashboard.ngrok.com/get-started/your-authtoken"
+                target="_blank"
+                rel="noreferrer"
+                >Open your ngrok key page</a
+              >
+              and sign in. It is free.
+            </li>
+            <li>Copy the key under “Your Authtoken”.</li>
+            <li>Paste it here and press Save.</li>
+          </ol>
           <label
-            >External download link<input
-              type="url"
-              id="download"
-              maxlength="2048"
-              placeholder="https://…"
-              pattern="https://.*"
+            >Your ngrok key
+            <input
+              id="key"
+              type="password"
+              autocomplete="off"
+              spellcheck="false"
+              aria-describedby="keyStatus keyHint"
           /></label>
-          <button class="main">Save details</button>
+          <p id="keyStatus" class="result" role="alert"></p>
+          <button class="main big wide">Save</button>
+          <button type="button" id="keepKey" class="plain wide">Keep the key I have</button>
+          <p id="keyHint" class="hint" style="margin-top: 10px">
+            The key is saved only on this PC. UsFlix never shows it again.
+          </p>
         </form>
-        <small
-          >Both phones can see these details until you end this room. The transfer provider handles
-          downloads.</small
-        >
-        <p id="movieStatus" role="status"></p>
-        <small id="gifs"></small>
-        <div class="row">
-          <small>Playback positions stay on this PC. End the room before clearing them.</small
-          ><button class="new" id="clear">Clear history</button>
+
+        <button id="connect" class="main big wide" hidden>Start movie night</button>
+
+        <div id="connecting" hidden>
+          <div class="bar" aria-hidden="true"></div>
+          <p id="progress"></p>
+          <button id="cancel" class="wide">Cancel</button>
         </div>
-      </details>
-      <section>
-        <article>
-          <div class="row">
-            <h2>Your seat</h2>
-            <span id="hostState"></span>
+
+        <div id="online" hidden>
+          <p id="both" hidden>Both phones are ready. Press Start together on your phone.</p>
+          <section class="card" aria-labelledby="hostTitle">
+            <div class="row">
+              <span class="number" aria-hidden="true">1</span>
+              <h2 id="hostTitle">Your phone</h2>
+              <span id="hostState" class="state"></span>
+            </div>
+            <div class="scan" id="scan">
+              <img id="qr" alt="QR code that opens the room on your phone" />
+              <p class="hint">Point your phone’s camera at this code, then open it in Chrome.</p>
+            </div>
+            <button id="renewHost" class="main wide">Make a new link</button>
+          </section>
+          <section class="card" aria-labelledby="guestTitle">
+            <div class="row">
+              <span class="number" aria-hidden="true">2</span>
+              <h2 id="guestTitle">Your partner</h2>
+              <span id="guestState" class="state"></span>
+            </div>
+            <div id="send">
+              <p class="hint">
+                Send this link only to your partner, to open in Safari. It works once, for one hour.
+              </p>
+              <button id="guest" class="main wide">Copy partner’s link</button>
+              <input id="fallback" aria-label="Partner’s link to copy" readonly hidden />
+            </div>
+            <button id="renewGuest" class="main wide">Make a new link</button>
+          </section>
+          <p id="visit" class="hint">If a phone shows an ngrok page first, tap Visit Site.</p>
+        </div>
+
+        <button id="quit" class="wide" hidden>End movie night</button>
+
+        <details id="more" hidden>
+          <summary>More options</summary>
+          <form id="details" class="group">
+            <h3>Tonight’s movie</h3>
+            <p class="hint">Both phones can see this until the room ends.</p>
+            <label>Movie title<input id="title" maxlength="100" placeholder="Movie name" /></label>
+            <label
+              >Download link<input
+                type="url"
+                id="download"
+                maxlength="2048"
+                placeholder="https://…"
+                pattern="https://.*"
+            /></label>
+            <button class="wide">Save movie</button>
+            <p id="movieStatus" class="result" role="status"></p>
+          </form>
+          <div id="links" class="group">
+            <h3 id="linksTitle">New link</h3>
+            <p id="linksHint" class="hint"></p>
+            <div class="row">
+              <button id="resetHost">For your phone</button
+              ><button id="resetGuest">For your partner</button>
+            </div>
+            <p id="linksStatus" class="result" role="status"></p>
           </div>
-          <p id="hostInfo">Open the host view in this browser to test locally.</p>
-          <img id="qr" hidden alt="Host invitation QR code" />
-          <div class="row">
-            <a id="host" target="_blank" rel="noreferrer">Open host view</a
-            ><button class="new" id="resetHost">New host link</button>
+          <div id="test" class="group">
+            <h3>Test on this PC</h3>
+            <p class="hint">
+              These work only on this PC, not on any phone. Paste the partner test link into a private
+              window here.
+            </p>
+            <div class="row">
+              <a id="testHost" class="button" target="_blank" rel="noreferrer">Open your view here</a
+              ><button id="testGuest">Copy test link (this PC only)</button>
+            </div>
+            <input id="testFallback" aria-label="Test link, this PC only" readonly hidden />
+            <p class="hint" style="margin: 10px 0 0">
+              Your view: <span id="testHostState" class="state"></span><br />Partner’s view:
+              <span id="testGuestState" class="state"></span>
+            </p>
           </div>
-        </article>
-        <article>
-          <div class="row">
-            <h2>Partner’s seat</h2>
-            <span id="guestState"></span>
+          <div class="group">
+            <h3>Saved on this PC</h3>
+            <p id="gifs" class="hint"></p>
+            <div class="row">
+              <button id="clear">Clear saved positions</button><button id="changeKey">Change key</button>
+            </div>
+            <p id="clearStatus" class="result" role="status"></p>
           </div>
-          <p id="guestInfo">
-            Paste this link in a private browser window on this PC to test the second seat.
-          </p>
-          <div class="row">
-            <button id="guest" class="main">Copy guest invite</button
-            ><button class="new" id="resetGuest">New guest link</button>
+          <div id="ending" class="group">
+            <button id="end" class="wide">End room, keep UsFlix open</button>
           </div>
-          <input id="fallback" aria-label="Guest invite" readonly hidden />
-          <p>
-            Save the same movie on both phones. Each viewer selects a copy and checks picture and sound.
-            You start the countdown.
-          </p>
-          <small>Invitations are single-use and expire after one hour. Share only the guest link.</small>
-        </article>
-      </section>
-      <footer>
-        <small>Keep this PC awake and the server window open.</small><button id="end">End room</button
-        ><button id="quit">Close UsFlix</button>
-      </footer>
+        </details>
+        <p id="awake">Keep this PC awake and the UsFlix window open.</p>
+      </div>
     </main>
     <script src="/desk.js"></script>
   </body>

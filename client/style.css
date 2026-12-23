@@ -10,6 +10,14 @@
   --rose: #ff819e;
   --mint: #91f4cf;
   --line: #37303d;
+  --edge: #4a4152;
+  --panel: #100d14;
+  --raised: #1c1822;
+  --dim: #c1b9c7;
+  --ink: #220d19;
+  --glass: #100d14c9;
+  --glass-edge: #ffffff38;
+  --round: 16px;
 }
 body {
   background: radial-gradient(ellipse at 45% 15%, #311d37, #0b0a10 80%) !important;
@@ -25,7 +33,7 @@ main {
   min-width: 0;
   border-radius: 28px;
   overflow: hidden;
-  background: #100d14;
+  background: var(--panel);
   box-shadow: 0 16px 80px #0005;
   border: 1px solid var(--line);
 }
@@ -90,7 +98,7 @@ h2 {
   font-weight: 700;
 }
 .sub {
-  color: #c1b9c7;
+  color: var(--dim);
   margin: 8px 0 22px;
 }
 .seats {
@@ -106,7 +114,7 @@ h2 {
   align-items: center;
   gap: 5px;
   font-size: 14px;
-  color: #c1b9c7;
+  color: var(--dim);
 }
 .seats span.ok {
   color: var(--mint);
@@ -125,8 +133,11 @@ button {
   cursor: pointer;
   touch-action: manipulation;
 }
-button:hover {
-  color: var(--rose);
+/* Phones keep the hover style on the last button tapped, so only a mouse gets it. */
+@media (hover: hover) {
+  button:not(.main):hover {
+    color: var(--rose);
+  }
 }
 button:active {
   opacity: 0.8;
@@ -138,13 +149,35 @@ button:disabled {
 button.main {
   width: 100%;
   background: linear-gradient(108deg, #ff87a1, #ff6387);
-  color: #220d19;
-  border-radius: 16px;
+  color: var(--ink);
+  border-radius: var(--round);
   min-height: 54px;
   font-weight: 740;
   font-size: 17px;
 }
-button svg {
+/* The other choices next to the main button. */
+.second {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  background: var(--raised);
+  border: 1px solid var(--edge);
+  border-radius: var(--round);
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.second svg {
+  flex: none;
+  color: var(--rose);
+}
+button svg,
+.second svg {
   width: 23px;
   height: 23px;
 }
@@ -154,9 +187,6 @@ footer {
 footer button {
   font-size: 14px;
   color: #ded7e5;
-}
-footer button:only-child {
-  margin: auto;
 }
 [role='status'],
 [role='alert'] {
@@ -293,13 +323,29 @@ em {
 }
 dialog {
   margin: auto;
-  border: 1px solid #483949;
+  border: 1px solid var(--edge);
   background: #19151f;
   color: white;
   border-radius: 22px;
   width: min(94%, 415px);
   max-height: 90dvh;
   padding: 20px;
+}
+.sheetTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  /* Lines the X up with the right edge of the content. */
+  margin: -8px -10px 0 0;
+}
+.pairUp {
+  gap: 10px;
+}
+.pairUp .second {
+  width: 54px;
+  min-height: 54px;
+  margin: 0;
+  flex: none;
 }
 dialog::backdrop {
   background: #090610bc;

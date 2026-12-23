@@ -2,6 +2,8 @@
 
 A private movie room for two phones, designed for Android Chrome and iPhone Safari.
 
+**Returning to development?** [Read the handoff and start Phase 3](HANDOFF.md).
+
 **Phase 2 · Movie night.** The waiting room checks both copies, plays a local preview and waits for each viewer to confirm sound. The two phones share the movie clock, playback controls, breaks and a saved position. Voice notes are available. Text chat, GIFs and scheduled surprises belong to later stages. Testing on a real iPhone is still pending.
 
 ## Try a movie night

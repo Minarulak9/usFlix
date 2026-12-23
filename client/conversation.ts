@@ -5,11 +5,13 @@ import {
   type Emoji,
   type Log,
   type Message,
+  type Picture,
   type Reaction,
   type Receipt,
   type Role,
 } from '../shared/room.js'
 
+export type Content = { text?: string; gif?: string; photo?: Picture }
 export type Entry = Message & { status?: 'pending' | 'failed' }
 
 // Unsent messages stay here with a fixed ID. A retry after a lost reply reuses that ID,
@@ -62,7 +64,7 @@ export class Conversation {
     this.settle([message.id])
     if (!known) this.live(message)
   }
-  send(content: { text?: string; gif?: string }) {
+  send(content: Content) {
     if (this.outbox.length >= 20) return false
     const id = crypto.randomUUID()
     const entry: Entry = {
@@ -71,9 +73,10 @@ export class Conversation {
       time: Date.now(),
       text: content.text ?? '',
       gif: content.gif,
+      photo: content.photo,
       status: 'pending',
     }
-    this.outbox = [...this.outbox, { draft: { id, ...content }, entry }]
+    this.outbox = [...this.outbox, { draft: { id, ...content, photo: content.photo?.id }, entry }]
     this.publish()
     this.pump()
     return true

@@ -1,17 +1,21 @@
-import { memo, useEffect, useState, type RefObject } from 'react'
+import { memo, useEffect, useRef, useState, type RefObject } from 'react'
 import {
   ArrowClockwise,
   Bell,
   BellSlash,
   CaretLeft,
+  ImageSquare,
   Microphone,
   PaperPlaneTilt,
   Smiley,
   Trash,
+  X,
 } from '@phosphor-icons/react'
 import { TEXT_LIMIT, type Emoji, type Gift, type Note, type Role } from '../shared/room'
-import type { Entry } from './conversation'
+import type { Content, Entry } from './conversation'
 import { Keepsake } from './Gifts'
+import { Photo } from './Photo'
+import { shrink, upload } from './picture'
 import { HoldMic, VoiceNote } from './Voice'
 import { GIF_PAGE, GifImage, QuickEmoji } from './Reactions'
 
@@ -49,7 +53,7 @@ type Props = {
   quiet: boolean
   draft: RefObject<string>
   setQuiet: (v: boolean) => void
-  send: (content: { text?: string; gif?: string }) => boolean
+  send: (content: Content) => boolean
   retry: (id: string) => void
   discard: (id: string) => void
   react: (e: Emoji) => void
@@ -67,7 +71,48 @@ export const Chat = memo(function Chat(p: Props) {
     p.draft.current = value
     write(value)
   }
-  function send(content: { text?: string; gif?: string }) {
+  const [picked, pick] = useState<{ url: string; blob: Blob } | null>(null),
+    [work, setWork] = useState<'' | 'opening' | 'sending'>(''),
+    [problem, setProblem] = useState('')
+  const live = useRef(true)
+  useEffect(() => {
+    live.current = true
+    return () => {
+      live.current = false
+    }
+  }, [])
+  useEffect(() => {
+    if (picked) return () => URL.revokeObjectURL(picked.url)
+  }, [picked])
+  async function choose(file: File) {
+    setProblem('')
+    setWork('opening')
+    openTray('')
+    try {
+      const blob = await shrink(file)
+      if (live.current) pick({ blob, url: URL.createObjectURL(blob) })
+    } catch {
+      setProblem('Could not open that photo. Try a JPEG or PNG picture.')
+    }
+    setWork('')
+  }
+  async function sendPhoto() {
+    if (!picked || work) return
+    setProblem('')
+    setWork('sending')
+    try {
+      const photo = await upload('/api/pictures', picked.blob)
+      if (!live.current) return
+      if (send({ photo, text: text.trim() })) {
+        type('')
+        pick(null)
+      }
+    } catch {
+      setProblem('Photo not sent. Check your connection and tap send again.')
+    }
+    setWork('')
+  }
+  function send(content: Content) {
     const sent = p.send(content)
     warn(!sent)
     return sent
@@ -88,6 +133,7 @@ export const Chat = memo(function Chat(p: Props) {
       {e.role !== p.role && <div className={'avatar ' + e.role} aria-hidden="true" />}
       <div>
         <span className="sr-only">{e.role === p.role ? 'You' : 'Partner'}: </span>
+        {e.photo && <Photo path={'/api/pictures/' + e.photo.id} size={e.photo} caption={e.text} />}
         {e.gif && <GifImage id={e.gif} label="Shared GIF" />}
         {e.text && <p>{e.text}</p>}
         {e.status === 'failed' ? (
@@ -157,10 +203,29 @@ export const Chat = memo(function Chat(p: Props) {
         </div>
       </div>
       {full && <p role="alert">Several messages are still waiting to send.</p>}
+      {problem && <p role="alert">{problem}</p>}
+      {(picked || work === 'opening') && (
+        <div className="picked">
+          {picked ? <img src={picked.url} alt="Photo to send" /> : <span className="loading" />}
+          <p>
+            {work === 'opening'
+              ? 'Opening…'
+              : work === 'sending'
+                ? 'Sending…'
+                : 'Add a message, or just send it'}
+          </p>
+          {picked && (
+            <button aria-label="Remove photo" disabled={!!work} onClick={() => pick(null)}>
+              <X weight="bold" />
+            </button>
+          )}
+        </div>
+      )}
       <form
         className="composer"
         onSubmit={(e) => {
           e.preventDefault()
+          if (picked) return void sendPhoto()
           if (text.trim() && send({ text: text.trim() })) type('')
         }}
       >
@@ -183,11 +248,29 @@ export const Chat = memo(function Chat(p: Props) {
             onFocus={() => openTray('')}
             onChange={(e) => type(e.target.value)}
           />
+          {!text && !picked && (
+            <label className="addPhoto">
+              <ImageSquare aria-hidden="true" />
+              <span className="sr-only">Send a photo</span>
+              <input
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                disabled={!p.online || !!work}
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  e.target.value = ''
+                  if (file) void choose(file)
+                }}
+              />
+            </label>
+          )}
         </div>
-        {text.trim() ? (
+        {text.trim() || picked ? (
           <button
             className="round"
-            aria-label="Send message"
+            aria-label={picked ? 'Send photo' : 'Send message'}
+            disabled={!!picked && (!!work || !p.online)}
             // Keep the keyboard open between messages.
             onMouseDown={(e) => e.preventDefault()}
           >

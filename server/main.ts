@@ -20,6 +20,7 @@ import {
 } from './address.js'
 import { alreadyRunning, bind, openBrowser } from './startup.js'
 import {
+  NOTE_LIMIT,
   roles,
   emojis,
   ready,
@@ -116,7 +117,7 @@ for (const site of [app, consoleApp]) {
       'Referrer-Policy': 'no-referrer',
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy':
-        "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' wss: ws:",
+        "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' wss: ws:",
     })
     next()
   })
@@ -204,7 +205,7 @@ app.post(
       wave: wave(b),
     }
     clips.set(meta.id, { meta, bytes: b })
-    while (clips.size > 12) clips.delete(clips.keys().next().value!)
+    while (clips.size > NOTE_LIMIT) clips.delete(clips.keys().next().value!)
     io.emit('notes', notes())
     res.json(meta)
   },
@@ -256,6 +257,22 @@ app.post(
 app.get('/api/photos/:id', async (req, res) => {
   const role = who(req)
   const bytes = role ? await surprises.photo(req.params.id, role === 'host') : null
+  if (!bytes) return res.sendStatus(404)
+  res.type('image/jpeg').send(bytes)
+})
+app.post(
+  '/api/pictures',
+  (req, res, next) => (who(req) ? next() : res.sendStatus(401)),
+  express.raw({ type: 'image/jpeg', limit: 2 * 1024 * 1024 }),
+  (req, res) => {
+    // The seat can be replaced while a photo is still uploading.
+    const picture = who(req) && Buffer.isBuffer(req.body) ? chat.addPhoto(req.body) : null
+    if (!picture) return res.sendStatus(400)
+    res.json(picture)
+  },
+)
+app.get('/api/pictures/:id', (req, res) => {
+  const bytes = who(req) ? chat.photo(req.params.id) : null
   if (!bytes) return res.sendStatus(404)
   res.type('image/jpeg').send(bytes)
 })

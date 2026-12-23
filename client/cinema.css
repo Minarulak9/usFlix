@@ -451,8 +451,13 @@ a:focus-visible {
     max-height: 90vw;
     transform: translate(-50%, -50%) rotate(90deg);
   }
-  .turned .giftDialog img {
-    max-height: 46vw;
+  .turned dialog.viewer {
+    inset: 0 auto auto 100%;
+    width: 100dvh;
+    height: 100vw;
+    max-height: none;
+    transform-origin: 0 0;
+    transform: rotate(90deg);
   }
 }
 .wide .frame {

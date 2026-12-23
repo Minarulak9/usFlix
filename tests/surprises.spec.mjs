@@ -118,7 +118,7 @@ test('scheduled and instant surprises appear without disturbing the movie', asyn
   // Quiet mode shows a small button instead.
   await b.locator('video').tap()
   await b.getByRole('button', { name: /^Open chat/ }).click()
-  await expect(b.getByRole('log').locator('.keepsake')).toHaveCount(2)
+  await expect(b.getByRole('log').locator('.keepsake, .photo')).toHaveCount(2)
   await press(b, 'Quiet mode')
   await press(b, 'Close chat')
   await letter.click()

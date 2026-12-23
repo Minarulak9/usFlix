@@ -152,3 +152,58 @@ test('hold to talk sends, and listening pauses the movie for both', async () => 
   await press(a, 'Retry')
   await expect(sent).toHaveCount(4)
 })
+test('a photo travels from the chat to full size and back without touching the movie', async () => {
+  await b.evaluate(() => {
+    window.interruptions = []
+    for (const name of ['pause', 'seeking', 'emptied'])
+      document.querySelector('video').addEventListener(name, () => window.interruptions.push(name))
+  })
+  await a.locator('footer').getByText('Chat', { exact: true }).click()
+  await a.getByLabel('Send a photo').setInputFiles('design/UsFlix-Player.png')
+  await expect(a.getByAltText('Photo to send')).toBeVisible()
+  await a.getByRole('textbox', { name: 'Message' }).fill('Look at us')
+  await press(a, 'Send photo')
+  await expect(a.locator('.message .photo img')).toBeVisible()
+  await expect(a.locator('.picked')).toHaveCount(0)
+
+  // It arrives over the partner's movie and opens from there.
+  const pop = b.locator('.toast .popPhoto'),
+    viewer = b.locator('dialog.viewer'),
+    big = viewer.locator('img')
+  await expect(pop).toContainText('Look at us')
+  await expect(pop.locator('img')).toBeVisible()
+  const start = await pop.locator('img').boundingBox()
+  await b.evaluate(() => {
+    window.widths = []
+    const watch = () => {
+      const image = document.querySelector('dialog.viewer img')
+      if (image) window.widths.push(image.getBoundingClientRect().width)
+      if (window.widths.length < 200) requestAnimationFrame(watch)
+    }
+    watch()
+  })
+  await pop.click()
+  await expect(viewer).toHaveClass(/bars/)
+  await expect.poll(async () => Math.round((await big.boundingBox()).width)).toBe(375)
+  const widths = await b.evaluate(() => window.widths)
+  // Begins at the size of the small picture, then only ever grows.
+  expect(widths[0]).toBeLessThan(start.width * 2.5)
+  for (let i = 1; i < widths.length; i++) expect(widths[i]).toBeGreaterThanOrEqual(widths[i - 1] - 0.5)
+  await expect(viewer.getByRole('link', { name: 'Save photo' })).toBeVisible()
+  await press(viewer, 'Close')
+  await expect(viewer).toHaveCount(0)
+
+  // Later it is still in the chat, next to the texts and voice messages.
+  await b.locator('footer').getByText('Chat', { exact: true }).click()
+  const message = b.locator('.message', { hasText: 'Look at us' })
+  await message.locator('.photo').click()
+  await expect(viewer).toHaveClass(/bars/)
+  const box = await big.boundingBox()
+  await b.mouse.move(180, box.y + box.height / 2)
+  await b.mouse.down()
+  await b.mouse.move(180, box.y + box.height / 2 + 160, { steps: 6 })
+  await b.mouse.up()
+  await expect(viewer).toHaveCount(0)
+  await expect(message.locator('.photo img')).toBeVisible()
+  expect(await b.evaluate(() => window.interruptions)).toEqual([])
+})

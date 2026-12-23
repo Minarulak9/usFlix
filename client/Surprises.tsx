@@ -13,6 +13,8 @@ import {
 import { giftLimits, kinds, type Kind, type Plan, type Surprise } from '../shared/room'
 import { giftNames, KindIcon, Reveal } from './Gifts'
 import { useVisibleArea } from './Chat'
+import { Photo } from './Photo'
+import { shrink, upload } from './picture'
 
 const stamp = (n: number) =>
   [Math.floor(n / 3600), Math.floor(n / 60) % 60, Math.floor(n) % 60]
@@ -46,24 +48,6 @@ async function call(method: string, path: string, body?: unknown) {
   } catch {
     return 'Could not save. Check your connection and try again.'
   }
-}
-// Drawing the picture again makes it small and leaves its location data behind.
-async function upload(file: File) {
-  const bitmap = await createImageBitmap(file)
-  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, Math.round(bitmap.width * scale))
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale))
-  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-  bitmap.close()
-  for (const quality of [0.85, 0.6]) {
-    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', quality))
-    if (!blob || blob.size > 2 * 1024 * 1024) continue
-    const r = await fetch('/api/photos', { method: 'POST', body: blob })
-    if (r.ok) return (await r.json()).id as string
-    break
-  }
-  throw Error()
 }
 type Edit = Omit<Plan, 'mode'> & { timed: boolean; status?: Surprise['status'] }
 
@@ -167,7 +151,9 @@ function Editor({
       </div>
       {item.kind === 'photo' && (
         <>
-          {item.photo && <img className="chosen" src={'/api/photos/' + item.photo} alt="Chosen photo" />}
+          {item.photo && (
+            <Photo className="chosen" path={'/api/photos/' + item.photo} caption="Chosen photo" />
+          )}
           <label className="pickPhoto">
             <ImageSquare />
             {busy === 'Adding photo…' ? busy : item.photo ? 'Choose another photo' : 'Choose a photo'}
@@ -183,7 +169,7 @@ function Editor({
                 work('Adding photo…')
                 fail('')
                 try {
-                  const photo = await upload(file)
+                  const { id: photo } = await upload('/api/photos', await shrink(file))
                   if (live.current) change({ photo })
                 } catch {
                   if (live.current) fail('Could not add that photo. Try a JPEG or PNG picture.')

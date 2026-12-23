@@ -10,6 +10,11 @@ import { Chat, bucket } from '../dist/server/chat.js'
 import { Gifs } from '../dist/server/gifs.js'
 
 const tiny = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')
+// Only the header matters to the server: a JPEG marker and a size.
+const jpeg = Buffer.concat([
+  Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 0, 16, 0, 32]),
+  Buffer.alloc(20),
+])
 const uid = (n) => 'message-' + n
 const folder = (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'usflix-gifs-'))
@@ -34,13 +39,21 @@ test('messages are bounded, trimmed, deduplicated and cleared', () => {
     assert.equal(chat.add('host', bad), null)
   assert.equal(chat.add('guest', { id: uid(1), text: 'same id, other person' }).fresh, true)
   assert.equal(chat.add('guest', { id: uid(3), gif: 'cat' }).message.gif, 'cat')
-  for (let i = 10; i < 130; i++) chat.add('guest', { id: uid(i), text: 'n' + i })
-  assert.equal(chat.log.items.length, 100)
+  for (let i = 10; i < 530; i++) chat.add('guest', { id: uid(i), text: 'n' + i })
+  assert.equal(chat.log.items.length, 500)
   // The first message left the visible history, but its retry is still recognized.
   assert.equal(chat.add('host', { id: uid(1), text: 'hi' }).fresh, false)
-  assert.equal(chat.log.items.at(-1).text, 'n129')
+  assert.equal(chat.log.items.at(-1).text, 'n529')
+  // Photos are checked, belong to the evening and disappear with it.
+  const picture = chat.addPhoto(jpeg)
+  assert.deepEqual([picture.w, picture.h], [32, 16])
+  assert.equal(chat.addPhoto(tiny), null)
+  assert.equal(chat.add('host', { id: uid(900), photo: 'unknown' }), null)
+  assert.deepEqual(chat.add('host', { id: uid(901), photo: picture.id }).message.photo, picture)
+  assert.equal(chat.photo(picture.id), jpeg)
   const { epoch } = chat.log
   chat.clear()
+  assert.equal(chat.photo(picture.id), undefined)
   assert.equal(chat.log.items.length, 0)
   assert.notEqual(chat.log.epoch, epoch)
 })

@@ -77,6 +77,18 @@ test(
       body: 'bad',
     })
     assert.equal(badNote.status, 400)
+    for (const [headers, status] of [
+      [{ origin: room }, 401],
+      [{ origin: room, cookie }, 400],
+    ]) {
+      const r = await fetch(room + '/api/pictures', {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'image/jpeg' },
+        body: 'bad',
+      })
+      assert.equal(r.status, status)
+    }
+    assert.equal((await fetch(room + '/api/pictures/unknown')).status, 404)
     assert.equal(
       (await fetch(desk + '/action/end', { method: 'POST', headers: { origin: room } })).status,
       403,

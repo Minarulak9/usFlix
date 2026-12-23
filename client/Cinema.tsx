@@ -28,9 +28,11 @@ import {
 import { Player, inspect } from './player'
 import { HoldMic, movie, quietVoice, VoicePop } from './Voice'
 import { Chat } from './Chat'
+import { Photo } from './Photo'
+import { forgetPictures } from './picture'
 import { GiftLayer, arrange } from './Gifts'
 import { Planner } from './Surprises'
-import { Conversation, type Entry } from './conversation'
+import { Conversation, type Content, type Entry } from './conversation'
 import { Floats, GIF_PAGE, QuickEmoji, gifUrl, useFloats } from './Reactions'
 import { canTurnScreen, Controls, fillScreen, time, SeatRow, useWakeLock } from './Screen'
 
@@ -146,10 +148,15 @@ export function Cinema({ role }: { role: Role }) {
       (m) => {
         if (view.current.quiet) return
         if (m.gif) float({ gif: m.gif })
-        else if (m.role !== role && !view.current.chatting) {
+        // A photo being looked at is not replaced. The new message waits in the chat.
+        else if (
+          m.role !== role &&
+          !view.current.chatting &&
+          !document.querySelector('dialog.viewer[open]')
+        ) {
           setToast(m)
           clearTimeout(toastTimer.current)
-          toastTimer.current = window.setTimeout(() => setToast(null), 5000)
+          toastTimer.current = window.setTimeout(() => setToast(null), m.photo ? 9000 : 5000)
         }
       },
       (r) => {
@@ -172,6 +179,7 @@ export function Cinema({ role }: { role: Role }) {
     })
     player.socket.on('disconnect', (reason) => {
       if (reason !== 'io server disconnect') return
+      forgetPictures()
       setPlans([])
       setGifts([])
       setReveals([])
@@ -179,6 +187,7 @@ export function Cinema({ role }: { role: Role }) {
     return () => {
       conversation.close()
       quietVoice()
+      forgetPictures()
       player.close()
       clearTimeout(tapTimer.current)
       clearTimeout(toastTimer.current)
@@ -346,7 +355,7 @@ export function Cinema({ role }: { role: Role }) {
   const react = useCallback((emoji: Emoji) => {
     if (talk.current?.react(emoji) && !view.current.quiet) float({ emoji })
   }, [])
-  const send = useCallback((content: { text?: string; gif?: string }) => talk.current!.send(content), [])
+  const send = useCallback((content: Content) => talk.current!.send(content), [])
   const retry = useCallback((id: string) => talk.current!.retry(id), [])
   const discard = useCallback((id: string) => talk.current!.discard(id), [])
   const heard = useCallback(() => popped && mark(popped.id), [popped])
@@ -530,9 +539,27 @@ export function Cinema({ role }: { role: Role }) {
               <VoicePop key={popped.id} note={popped} heard={heard} close={closePop} />
             )}
             {toast && !quiet && !chatting && (
-              <div className="toast" key={toast.id}>
+              <div className={'toast ' + (toast.photo ? 'withPhoto' : '')} key={toast.id}>
                 <div className={'avatar ' + toast.role} aria-hidden="true" />
-                <p>{toast.text}</p>
+                {toast.photo ? (
+                  <Photo
+                    className="popPhoto"
+                    path={'/api/pictures/' + toast.photo.id}
+                    caption={toast.text}
+                    opened={() => {
+                      clearTimeout(toastTimer.current)
+                      markRead(toast.id)
+                    }}
+                    closed={() => setToast(null)}
+                  >
+                    <span className="what">
+                      <b>{toast.text || 'A photo for you'}</b>
+                      <small>Tap to open</small>
+                    </span>
+                  </Photo>
+                ) : (
+                  <p>{toast.text}</p>
+                )}
               </div>
             )}
           </div>

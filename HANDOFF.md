@@ -61,6 +61,7 @@ Two Chrome sessions on one PC, with simulated network delay and a guest clock th
 - `Start UsFlix.cmd` runs `tools/launch.mjs`, which checks Node, looks for a running copy, installs or builds only when files changed, then starts the server.
 - `server/main.ts` claims both ports before it opens any saved data. Opening surprises returns scheduled ones to drafts, so a second copy must never get that far.
 - `Seek` in `client/Screen.tsx` replaces the browser's slider, whose late events once froze the bar and clock after a drag. In turned cinema view it measures down the screen.
+- `client/Photo.tsx` moves the picture itself from its small place to full size, inside a dialog, so nothing behind it is redrawn. Chat photos live in `server/chat.ts`, apart from the secret ones in `server/surprises.ts`.
 - `client/Voice.tsx` owns one audio element. Listening sends the `listen` command, and the movie continues only if nobody changed playback meanwhile.
 - `endRoom()` is the only full cleanup. A failed connection keeps the title and download link. Both save the position.
 - `server/address.ts` opens the ngrok address inside the server process, using the official `@ngrok/ngrok` package. It fetches `/api/up` through the public address before the dashboard shows any link. Temporary Cloudflare addresses were used first, but on December 23, 2026 none became reachable.

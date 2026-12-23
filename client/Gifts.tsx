@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { EnvelopeSimple, Gift as GiftIcon, Heart, Image as Picture, X } from '@phosphor-icons/react'
 import type { Gift, Kind } from '../shared/room'
+import { Photo } from './Photo'
 import { Sheet } from './Screen'
 
 const SHOWER_MS = 7000
@@ -24,7 +25,6 @@ export function GiftDialog({ gift, close }: { gift: Gift; close: () => void }) {
       closeLabel="Close"
       close={close}
     >
-      {gift.photo && <img src={photoUrl(gift.photo)} alt={gift.text || 'Shared photo'} />}
       {gift.text && <p>{gift.text}</p>}
     </Sheet>
   )
@@ -50,6 +50,26 @@ export function Reveal({
       <X weight="bold" />
     </button>
   )
+  if (gift.photo)
+    return (
+      <div className="reveal">
+        <div className="giftCard photo" role="status">
+          <Photo
+            className="openGift"
+            path={photoUrl(gift.photo)}
+            caption={gift.text}
+            opened={reading}
+            closed={close}
+          >
+            <span className="what">
+              <b>{gift.text || 'A photo for you'}</b>
+              <small>Tap to open</small>
+            </span>
+          </Photo>
+          {dismiss}
+        </div>
+      </div>
+    )
   if (opened) return <GiftDialog gift={gift} close={close} />
   if (gift.kind === 'hearts')
     return (
@@ -89,15 +109,11 @@ export function Reveal({
             reading?.()
           }}
         >
-          {gift.photo ? (
-            <img src={photoUrl(gift.photo)} alt="" />
-          ) : (
-            <span className="seal">
-              <EnvelopeSimple weight="fill" />
-            </span>
-          )}
+          <span className="seal">
+            <EnvelopeSimple weight="fill" />
+          </span>
           <span className="what">
-            <b>{gift.kind === 'letter' ? 'A letter for you' : gift.text || 'A photo for you'}</b>
+            <b>A letter for you</b>
             <small>Tap to open</small>
           </span>
         </button>
@@ -139,6 +155,13 @@ export function GiftLayer({
 export function Keepsake({ gift }: { gift: Gift }) {
   const [opened, open] = useState(false)
   const label = giftNames[gift.kind]
+  if (gift.photo)
+    return (
+      <>
+        <Photo path={photoUrl(gift.photo)} caption={gift.text} />
+        {gift.text && <p>{gift.text}</p>}
+      </>
+    )
   return (
     <>
       <button

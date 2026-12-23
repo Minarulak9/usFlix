@@ -50,6 +50,9 @@ When both phones are ready, tap **Start together** on your phone. If you stopped
 | Chat, emoji, GIFs | Tap the speech bubble |
 | Send a voice message | Hold the microphone, speak, then let go. Slide away to cancel |
 | Hear a voice message | Tap it over the movie or in the chat. The movie pauses for both of you, then continues |
+| Send a photo | In chat, tap the picture icon, choose a photo, then send. Choosing one can pause the movie |
+| See a photo full size | Tap it. Close it with the X, or pull it down |
+| Look back at everything | Open the chat. Texts, voice messages and photos stay there until movie night ends |
 | Take a break | Tap **Break** in cinema view |
 | Stop accidental taps | Tap the lock in cinema view |
 | Hide pop-ups on your phone | Tap the bell in chat |

@@ -171,9 +171,8 @@
 .giftDialog {
   overflow-y: auto;
 }
-/* A letter unfolds like paper. A photo appears like an instant picture. */
-.giftDialog.letter,
-.giftDialog.photo {
+/* A letter unfolds like paper. */
+.giftDialog.letter {
   background: linear-gradient(160deg, #fffaf5, #fbe9e6);
   color: #40222e;
   border: 0;
@@ -183,20 +182,9 @@
   transform-origin: 50% 0;
   animation: unfold 0.6s var(--spring);
 }
-.giftDialog.photo {
-  animation: slideIn 0.5s var(--spring);
-}
 .giftDialog h2 {
   color: #c33e60;
   font-size: 18px;
-}
-.giftDialog img {
-  display: block;
-  max-width: 100%;
-  max-height: 62dvh;
-  margin: 8px auto 12px;
-  border-radius: 4px;
-  animation: develop 1.5s ease-out;
 }
 .giftDialog p {
   margin-top: 6px;
@@ -212,11 +200,6 @@
   from {
     opacity: 0;
     scale: 0.94 0.15;
-  }
-}
-@keyframes develop {
-  from {
-    filter: brightness(2.2) saturate(0) blur(9px);
   }
 }
 @keyframes write {
@@ -400,10 +383,13 @@ form.plannerBody > label:not(.pickPhoto) {
 }
 .chosen {
   display: block;
-  max-height: 130px;
+  width: fit-content;
   margin: 12px auto 0;
+}
+.chosen img {
+  max-height: 130px;
   border: 4px solid #fff8fb;
-  border-radius: 5px;
+  border-radius: 6px;
 }
 .stage {
   position: relative;
@@ -429,4 +415,186 @@ form.plannerBody > label:not(.pickPhoto) {
 }
 .plannerBody > :nth-child(n + 5) {
   animation-delay: 0.1s;
+}
+
+/* Photos in the chat, over the movie and at full size */
+.photo {
+  display: block;
+  width: min(230px, 56vw);
+  margin: -3px -8px 4px;
+  overflow: hidden;
+  border-radius: 13px;
+  background: #0003;
+}
+.photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.photo span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 90px;
+  font-size: 13px;
+}
+.loading {
+  background: linear-gradient(100deg, transparent 30%, #ffffff30, transparent 70%) 0 0 / 220% 100%;
+  animation: shimmer 1.3s linear infinite;
+}
+@keyframes shimmer {
+  from {
+    background-position: 160% 0;
+  }
+  to {
+    background-position: -60% 0;
+  }
+}
+.popPhoto {
+  gap: 10px;
+  text-align: left;
+}
+.popPhoto img,
+.popPhoto > .loading {
+  width: 62px;
+  height: 50px;
+  flex: none;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.toast.withPhoto {
+  pointer-events: auto;
+  padding: 5px 16px 5px 7px;
+  border: 1px solid var(--glass-edge);
+  border-radius: 20px;
+  background: #1a121ff0;
+  box-shadow: 0 8px 30px #0008;
+  animation: slideIn 0.45s var(--spring);
+}
+.what b {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.picked {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 12px;
+  padding: 8px 4px 8px 8px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--raised);
+  font-size: 14px;
+  color: var(--dim);
+  animation: slideIn 0.35s var(--spring);
+}
+.picked p {
+  flex: 1;
+}
+.picked img,
+.picked .loading {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 12px;
+}
+.addPhoto {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  cursor: pointer;
+}
+.addPhoto svg {
+  width: 23px;
+  height: 23px;
+}
+.addPhoto:focus-within {
+  outline: 2px solid var(--rose);
+  border-radius: 50%;
+}
+.viewer {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  overflow: hidden;
+  container-type: size;
+}
+.viewer[open] {
+  display: grid;
+  place-items: center;
+  animation: none;
+}
+.viewer::backdrop {
+  background: none;
+  animation: none;
+}
+.shade {
+  position: absolute;
+  inset: 0;
+  background: #07050af2;
+}
+.viewer img {
+  position: relative;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  will-change: transform;
+}
+.viewerTop,
+.viewerText {
+  position: absolute;
+  left: 0;
+  right: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+.viewerTop {
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  padding: max(12px, var(--safe-top)) max(14px, var(--safe-right)) 30px max(14px, var(--safe-left));
+}
+.viewerTop > * {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 1px solid var(--glass-edge);
+  background: var(--glass);
+}
+.viewerTop svg {
+  width: 20px;
+  height: 20px;
+}
+.viewerText {
+  bottom: 0;
+  padding: 44px 24px max(22px, var(--safe-bottom));
+  background: linear-gradient(transparent, #000c);
+  text-align: center;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.bars .viewerTop,
+.bars .viewerText {
+  opacity: 1;
+}
+.bars .viewerTop > * {
+  pointer-events: auto;
 }

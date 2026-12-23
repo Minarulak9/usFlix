@@ -1,16 +1,25 @@
 import { test, expect } from '@playwright/test'
-import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 
 const desk = 'http://127.0.0.1:4240'
 const movie = process.env.USFLIX_MOVIE
-const gif = 'data/test-gifs/tiny.gif'
+const folder = 'data/test-gifs'
 test.beforeAll(async () => {
-  await mkdir('data/test-gifs', { recursive: true })
-  await writeFile(gif, Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'))
+  await mkdir(folder, { recursive: true })
+  // Every file needs different bytes, because identical GIFs share one ID.
+  const tiny = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')
+  for (let i = 0; i < 20; i++) {
+    const bytes = Buffer.from(tiny)
+    bytes[13] = 20 + i * 11
+    await writeFile(folder + '/generated-' + String(i).padStart(2, '0') + '.gif', bytes)
+  }
 })
 // Each test starts from an empty room, even when the one before it stopped early.
 test.beforeEach(({ request }) => request.post(desk + '/action/end', { headers: { origin: desk } }))
-test.afterAll(() => rm(gif, { force: true }))
+test.afterAll(async () => {
+  for (const f of await readdir(folder))
+    if (f.startsWith('generated-')) await rm(folder + '/' + f, { force: true })
+})
 
 test('two phones chat and react while the movie keeps playing', async ({ browser, request }) => {
   test.skip(!movie, 'Set USFLIX_MOVIE to a 40+ second H.264 MP4 with audio.')
@@ -106,6 +115,14 @@ test('two phones chat and react while the movie keeps playing', async ({ browser
   await b.setViewportSize(portrait)
   await field(b).fill('')
   await undisturbed()
+
+  // Phones mostly send with the button. The field keeps focus so the keyboard stays open.
+  await field(b).fill('sent with a tap')
+  await b.getByRole('button', { name: 'Send message' }).tap()
+  await expect(thread(a)).toHaveCount(0)
+  await expect(thread(b).getByText('sent with a tap')).toHaveCount(1)
+  await expect(field(b)).toBeFocused()
+  await expect(field(b)).toHaveValue('')
 
   // GIFs
   await press(b, 'Emoji and GIFs')
@@ -218,4 +235,32 @@ test('reduced motion shows still reactions that clear themselves', async ({ brow
   await expect(page.locator('.float, .floatGif')).toHaveCount(0, { timeout: 7000 })
   await context.close()
   await request.post(desk + '/action/end', { headers: { origin: desk } })
+})
+
+test('a large GIF folder loads one page at a time', async ({ browser, request }) => {
+  const { host } = await (await request.get(desk + '/room')).json()
+  const context = await browser.newContext({ viewport: { width: 375, height: 760 } })
+  const page = await context.newPage()
+  const wanted = new Set()
+  page.on('request', (r) => {
+    const id = r.url().match(/\/api\/gifs\/([0-9a-f]{64})$/)?.[1]
+    if (id) wanted.add(id)
+  })
+  await page.goto(host)
+  await page.getByText('Join room').click()
+  await page.getByRole('button', { name: 'Chat', exact: true }).click()
+  await page.getByRole('button', { name: 'Emoji and GIFs' }).click()
+  await page.getByRole('button', { name: 'GIFs', exact: true }).click()
+  const tiles = page.locator('.gifs canvas')
+  await expect(tiles).toHaveCount(6)
+  // Only still copies stay on the page once each picture has arrived.
+  await expect(page.locator('.tray img')).toHaveCount(0)
+  // Long enough for the favorites to preload as well.
+  await page.waitForTimeout(2500)
+  expect(wanted.size).toBe(6)
+  await page.getByText('Show more').click()
+  await expect(tiles).toHaveCount(12)
+  await expect(page.locator('.tray img')).toHaveCount(0)
+  expect(wanted.size).toBe(12)
+  await context.close()
 })

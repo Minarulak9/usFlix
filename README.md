@@ -29,7 +29,7 @@ A private movie room for two phones, designed for Android Chrome and iPhone Safa
 
 - **Chat.** Tap the speech bubble on the player or in the waiting room. The movie keeps playing above the messages, or beside them in landscape. A message written without a connection is sent when the phone reconnects. Tap **Retry** if one could not be sent.
 - **Reactions.** Double-tap the picture to send a heart. More emoji are under the smiley in landscape and below the title in portrait. Reactions are not saved, and nothing is sent while you are disconnected.
-- **GIFs.** Before the date, copy `.gif` files into `media/gifs/` on the PC. Each can be up to 5 MB and 1024 pixels per side, with 60 in total. The first six by file name load in advance, so start your favorites with `01`, `02` and so on. **Tonight’s movie** on the dashboard shows how many are ready and why any were skipped. File names stay on the PC.
+- **GIFs.** Before the date, copy `.gif` files into `media/gifs/` on the PC. Each can be up to 5 MB and 1024 pixels per side, with 60 in total. The first six by file name load in advance, so start your favorites with `01`, `02` and so on. The tray shows six at a time to keep the connection free for the movie controls. **Tonight’s movie** on the dashboard shows how many are ready and why any were skipped. File names stay on the PC.
 - **Quiet mode.** Tap the bell in chat to hide message previews, emoji and GIFs over the movie on your phone only. Messages still wait in chat. With the phone’s reduced motion setting, reactions and GIFs appear as still pictures.
 
 ### First setup on another PC

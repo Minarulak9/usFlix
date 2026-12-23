@@ -14,31 +14,41 @@ export const useReducedMotion = () =>
     },
     () => motion.matches,
   )
+// The PC sends GIFs over the same uplink that keeps both phones in sync.
+// Load a page at a time, and favorites one after another.
+export const GIF_PAGE = 6
 export const gifUrl = (id: string) => '/api/gifs/' + id
 
 // A canvas shows only the first frame. Used for the tray and for reduced motion.
 export function GifImage({ id, label, still }: { id: string; label: string; still?: boolean }) {
-  const reduced = useReducedMotion(),
-    canvas = useRef<HTMLCanvasElement>(null)
-  const [missing, lose] = useState(false)
-  const frozen = still || reduced
+  const frozen = useReducedMotion() || !!still
+  return <GifFrame key={String(frozen)} id={id} label={label} frozen={frozen} />
+}
+function GifFrame({ id, label, frozen }: { id: string; label: string; frozen: boolean }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const [missing, lose] = useState(false),
+    [drawn, draw] = useState(false)
   if (missing) return <span className="gifMissing">GIF unavailable</span>
   return (
     <>
-      <img
-        src={gifUrl(id)}
-        alt={frozen ? '' : label}
-        className={frozen ? 'gifSource' : 'gif'}
-        onError={() => lose(true)}
-        onLoad={(e) => {
-          const c = canvas.current,
-            image = e.currentTarget
-          if (!c) return
-          c.width = image.naturalWidth
-          c.height = image.naturalHeight
-          c.getContext('2d')?.drawImage(image, 0, 0)
-        }}
-      />
+      {/* Once copied, the animated original goes away so it cannot keep decoding unseen. */}
+      {!(frozen && drawn) && (
+        <img
+          src={gifUrl(id)}
+          alt={frozen ? '' : label}
+          className={frozen ? 'gifSource' : 'gif'}
+          onError={() => lose(true)}
+          onLoad={(e) => {
+            const c = canvas.current,
+              image = e.currentTarget
+            if (!c) return
+            c.width = image.naturalWidth
+            c.height = image.naturalHeight
+            c.getContext('2d')?.drawImage(image, 0, 0)
+            draw(true)
+          }}
+        />
+      )}
       {frozen && <canvas ref={canvas} className="gif" role="img" aria-label={label} />}
     </>
   )

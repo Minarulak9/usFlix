@@ -11,7 +11,7 @@ import {
 } from '@phosphor-icons/react'
 import { TEXT_LIMIT, type Emoji, type Note, type Role } from '../shared/room'
 import type { Entry } from './conversation'
-import { GifImage, QuickEmoji } from './Reactions'
+import { GIF_PAGE, GifImage, QuickEmoji } from './Reactions'
 
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
@@ -58,7 +58,8 @@ type Props = {
 export const Chat = memo(function Chat(p: Props) {
   const [text, write] = useState(p.draft.current),
     [tray, openTray] = useState<'' | 'emoji' | 'gifs'>(''),
-    [full, warn] = useState(false)
+    [full, warn] = useState(false),
+    [shown, showGifs] = useState(GIF_PAGE)
   useVisibleArea()
   function type(value: string) {
     p.draft.current = value
@@ -215,7 +216,7 @@ export const Chat = memo(function Chat(p: Props) {
             </>
           ) : p.gifs.length ? (
             <div className="gifs">
-              {p.gifs.map((id, i) => (
+              {p.gifs.slice(0, shown).map((id, i) => (
                 <button
                   key={id}
                   aria-label={'Send GIF ' + (i + 1)}
@@ -226,6 +227,11 @@ export const Chat = memo(function Chat(p: Props) {
                   <GifImage id={id} label="" still />
                 </button>
               ))}
+              {p.gifs.length > shown && (
+                <button className="more" onClick={() => showGifs(shown + GIF_PAGE)}>
+                  Show more
+                </button>
+              )}
             </div>
           ) : (
             <p className="empty">

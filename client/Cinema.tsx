@@ -26,7 +26,7 @@ import { Player, inspect } from './player'
 import { Voice } from './Voice'
 import { Chat } from './Chat'
 import { Conversation, type Entry } from './conversation'
-import { Floats, QuickEmoji, gifUrl, useFloats } from './Reactions'
+import { Floats, GIF_PAGE, QuickEmoji, gifUrl, useFloats } from './Reactions'
 import { Controls, time, SeatRow, useWakeLock } from './Screen'
 
 export function Brand() {
@@ -207,13 +207,23 @@ export function Cinema({ role }: { role: Role }) {
   useEffect(() => {
     if (online) loadGifs()
   }, [online])
-  const favorites = gifs.slice(0, 6).join()
+  const favorites = gifs.slice(0, GIF_PAGE).join()
   useEffect(() => {
     if (!favorites) return
-    const timer = setTimeout(() => {
-      for (const id of favorites.split(',')) new Image().src = gifUrl(id)
-    }, 1500)
-    return () => clearTimeout(timer)
+    const queue = favorites.split(',')
+    let stopped = false
+    function next() {
+      const id = stopped ? undefined : queue.shift()
+      if (!id) return
+      const image = new Image()
+      image.onload = image.onerror = next
+      image.src = gifUrl(id)
+    }
+    const timer = setTimeout(next, 1500)
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
   }, [favorites])
   const setQuiet = useCallback((value: boolean) => {
     localStorage.setItem('usflix-quiet', value ? '1' : '0')

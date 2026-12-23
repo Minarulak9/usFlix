@@ -1,6 +1,7 @@
 const el = (id) => document.getElementById(id)
 let saved = null
 let closed = false,
+  copyLabel = 'Copy guest invite',
   invites = {}
 let previous = '',
   guest = '',
@@ -30,28 +31,38 @@ async function refresh() {
     el('description').textContent = d.remote
       ? 'Use the QR code for your phone. Send the guest invitation to your partner.'
       : 'Open a temporary Cloudflare tunnel to connect both phones over different networks.'
-    el('hostInfo').textContent = d.remote
-      ? 'Scan with your Android camera and open in Chrome.'
-      : 'Open the host view in this browser to test locally.'
-    el('guestInfo').textContent = d.remote
-      ? 'Send this link privately. Open it in Safari on the iPhone.'
-      : 'Paste this link in a private browser window on this PC to test the second seat.'
+    // A link that works only on this PC must not be mistaken for the real invitation.
+    const waiting = d.running && !d.remote
+    copyLabel = d.remote ? 'Copy guest invite' : 'Copy test link · This PC only'
+    if (el('guest').textContent !== 'Copied!') el('guest').textContent = copyLabel
+    el('hostInfo').textContent = waiting
+      ? 'Your QR code appears here when the address works.'
+      : d.remote
+        ? 'Scan with your Android camera and open in Chrome.'
+        : 'Open the host view in this browser to test locally.'
+    el('guestInfo').textContent = waiting
+      ? 'The link to send appears here when the address works.'
+      : d.remote
+        ? 'Send this link privately. Open it in Safari on the iPhone.'
+        : 'Paste this link in a private browser window on this PC to test the second seat.'
     for (const role of ['host', 'guest']) {
       const seat = d.seats[role]
       el(role + 'State').textContent = seat.online
         ? seat.ready
           ? 'Ready'
           : 'Connected'
-        : { open: 'Link ready', joined: 'Joined, offline now', expired: 'Link expired' }[invites[role]]
+        : waiting
+          ? 'Waiting for address'
+          : { open: 'Link ready', joined: 'Joined, offline now', expired: 'Link expired' }[invites[role]]
     }
-    el('host').hidden = !!d.remote || !d.host
+    el('host').hidden = d.running || !d.host
     el('host').href = d.host
     if (previous !== d.host) {
       previous = d.host
       el('qr').src = d.qr || 'data:,'
     }
     el('qr').hidden = !d.qr
-    el('guest').hidden = !d.guest
+    el('guest').hidden = waiting || !d.guest
     if (d.guest !== guest) {
       guest = d.guest
       el('fallback').hidden = true
@@ -97,7 +108,7 @@ el('guest').onclick = async () => {
   try {
     await navigator.clipboard.writeText(guest)
     el('guest').textContent = 'Copied!'
-    setTimeout(() => (el('guest').textContent = 'Copy guest invite'), 2000)
+    setTimeout(() => (el('guest').textContent = copyLabel), 2000)
   } catch {
     el('fallback').hidden = false
     el('fallback').value = guest

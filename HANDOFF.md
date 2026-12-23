@@ -1,6 +1,6 @@
 # UsFlix · Where to continue
 
-**The software for all five phases was built by December 23, 2026.** It works in two desktop Chrome sessions, and automated tests rehearse two dates with a restart between them. **Nothing has been verified on a real iPhone or Android phone yet, and no real Cloudflare connection was opened after the Phase 5 changes.** Phase 5 is finished only after one full movie night on both phones.
+**The software for all five phases was built by December 23, 2026.** It works in two desktop Chrome sessions, and automated tests rehearse two dates with a restart between them. **Nothing has been verified on a real iPhone or Android phone yet, and no phone has joined through a real Cloudflare address since the Phase 5 changes.** Phase 5 is finished only after one full movie night on both phones.
 
 ## Start and verify
 
@@ -60,10 +60,12 @@ Two Chrome sessions on one PC, with simulated network delay and a guest clock th
 - `Start UsFlix.cmd` runs `tools/launch.mjs`, which checks Node, looks for a running copy, installs or builds only when files changed, then starts the server.
 - `server/main.ts` claims both ports before it opens any saved data. Opening surprises returns scheduled ones to drafts, so a second copy must never get that far.
 - `endRoom()` is the only full cleanup. A failed tunnel keeps the title and link. Both save the position.
-- The dashboard shows the address after cloudflared logs `Registered tunnel connection`, or 15 seconds after the address if that text ever changes.
+- On December 23, 2026 Cloudflare accepted four real tunnels in a row but published none of their addresses, over QUIC and HTTP/2, so phones saw "site can't be reached". `server/reach.ts` now asks public resolvers over HTTPS and then fetches `/api/up` through Cloudflare before the dashboard shows anything. [Others report](https://github.com/cloudflare/cloudflared/issues/1838) the same since mid-December, with addresses appearing minutes late, so one tunnel gets 6 minutes before a second is tried. **It correctly refused real dead addresses, but has not yet seen a working one.**
+- It never uses this PC's own lookup, which would remember a "not found" answer. If the resolvers are blocked, the link is shown with a warning.
+- `/room` reads the address and links without a pause in between. A pause once paired a new address with cancelled links.
 - On Windows, cloudflared stops with the server, even after a crash. The rehearsal test checks this with a stand-in process.
 - Phones receive a `closed` reason before a planned disconnect. After a restart they ask `/api/me` and stop retrying when their seat is gone.
-- `USFLIX_TUNNEL` replaces cloudflared with a script in tests. `USFLIX_OPEN=0` keeps the browser closed.
+- `USFLIX_RESOLVER`, `USFLIX_EDGE` and `USFLIX_PATIENCE` point the address check at a stand-in. `USFLIX_TUNNEL` replaces cloudflared with a script in tests. `USFLIX_OPEN=0` keeps the browser closed.
 
 ## The real movie night
 

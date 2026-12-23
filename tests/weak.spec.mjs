@@ -41,6 +41,8 @@ async function enable(p) {
   await expect.poll(() => p.locator('video').evaluate((v) => v.currentTime > 0)).toBe(true)
   await press(p, 'I’m ready')
 }
+// An earlier test in the same room may have left a saved position.
+const begin = (p) => p.getByRole('button', { name: /^(Start|Continue) together/ }).click()
 // Taps without waiting for anything in between, as impatient thumbs do.
 const tap = (p, ...labels) =>
   p.evaluate(async (names) => {
@@ -59,7 +61,7 @@ test('a slow phone keeps every skip and both settle after rapid commands', async
     b = await join(browser, room.guest.replace(':4351', ':4353'))
   await enable(a)
   await enable(b)
-  await press(a, 'Start together')
+  await begin(a)
   await expect.poll(() => at(b), { timeout: 9000 }).toBeGreaterThan(0.3)
   await expect.poll(() => gap(a, b)).toBeLessThan(0.3)
   await press(a, 'Pause')
@@ -182,7 +184,7 @@ test('large text keeps every key action reachable', async ({ browser }) => {
   await enable(a)
   await enable(b)
   await inspect(a, 'ready')
-  await press(a, 'Start together')
+  await begin(a)
   await expect.poll(() => at(b), { timeout: 9000 }).toBeGreaterThan(0.3)
   await press(a, 'Pause')
   await expect.poll(() => paused(b)).toBe(true)

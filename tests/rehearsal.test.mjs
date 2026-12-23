@@ -10,13 +10,21 @@ import { io } from 'socket.io-client'
 
 const remote = 'https://movie-night-test.trycloudflare.com'
 const pause = (ms) => new Promise((r) => setTimeout(r, ms))
-async function until(check, what) {
-  for (let i = 0; i < 160; i++) {
+async function until(check, what, seconds = 8) {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end;) {
     const value = await check()
     if (value) return value
     await pause(50)
   }
   assert.fail('Timed out: ' + what)
+}
+// Waits for something that was started earlier, and says what never came.
+const within = (promise, what) => {
+  let timer
+  return Promise.race([
+    promise,
+    new Promise((_, fail) => (timer = setTimeout(() => fail(Error('Never happened: ' + what)), 12000))),
+  ]).finally(() => clearTimeout(timer))
 }
 const alive = (pid) => {
   try {
@@ -52,11 +60,16 @@ function kit(t, deskPort) {
         USFLIX_GIFS: join(dir, 'gifs'),
         USFLIX_TUNNEL: 'tests/fake-tunnel.mjs',
         FAKE_TUNNEL_PID: pidFile,
+        FAKE_DNS_PORT: String(deskPort + 90),
+        USFLIX_RESOLVER: 'http://127.0.0.1:' + (deskPort + 90),
+        USFLIX_EDGE: String(port),
         ...more,
       },
       windowsHide: true,
     })
     children.push(child)
+    // Listens from the start, so a quick exit cannot be missed.
+    child.gone = once(child, 'exit')
     child.output = ''
     for (const out of [child.stdout, child.stderr]) out.on('data', (d) => (child.output += d))
     return child
@@ -114,13 +127,21 @@ function kit(t, deskPort) {
     for (const name of ['messages', 'notes', 'gifts', 'surprises', 'closed'])
       s.on(name, (v) => (s[name] = v))
     s.on('gift', (_, ack) => ack(true))
-    await once(s, 'state')
+    await within(
+      Promise.race([
+        once(s, 'state'),
+        once(s, 'connect_error').then(([err]) => Promise.reject(Error('Refused: ' + err.message))),
+      ]),
+      'first state',
+    )
     return s
   }
   async function open() {
     await action('connect')
     return until(async () => {
       const v = await view()
+      // A dashboard refresh must never pair the new address with a cancelled link.
+      if (v.remote) assert.ok(v.host.startsWith(remote) && v.guest.startsWith(remote), v.host)
       return v.remote && v
     }, 'tunnel')
   }
@@ -186,7 +207,7 @@ describe('movie nights', { concurrency: true }, () => {
 
     // Starting UsFlix again by accident must not disturb the date.
     const twin = k.launch()
-    const [code] = await once(twin, 'exit')
+    const [code] = await within(twin.gone, 'twin exit')
     assert.equal(code, 0, twin.output)
     assert.match(twin.output, /already running/)
     assert.doesNotMatch(twin.output, /Error|Assertion/)
@@ -205,7 +226,7 @@ describe('movie nights', { concurrency: true }, () => {
     assert.deepEqual([ended.details.title, ended.remote], ['', ''])
 
     await k.action('quit')
-    assert.deepEqual(await once(server, 'exit'), [0, null])
+    assert.deepEqual(await within(server.gone, 'server exit'), [0, null])
 
     // The second date, after a complete restart.
     server = await k.start()
@@ -225,7 +246,7 @@ describe('movie nights', { concurrency: true }, () => {
     const { resume } = next.a.view
     assert.ok(resume >= 120 && resume < 160, 'resume at ' + resume)
     await k.action('quit')
-    await once(server, 'exit')
+    await within(server.gone, 'server exit')
   })
   test(
     'invitations renew without clearing a room and reopen for their own phone',
@@ -267,7 +288,7 @@ describe('movie nights', { concurrency: true }, () => {
       assert.ok(alive(tunnel))
       // Ends the process without any chance to clean up. Windows then stops its children too.
       crashed.kill('SIGKILL')
-      await once(crashed, 'exit')
+      await within(crashed.gone, 'crashed exit')
       if (process.platform === 'win32') await until(() => !alive(tunnel), 'tunnel stops with the server')
       else process.kill(tunnel)
       await k.start({ FAKE_TUNNEL: 'refuse' })
@@ -289,9 +310,72 @@ describe('movie nights', { concurrency: true }, () => {
       t.after(() => other.close())
       await once(other, 'listening')
       const blocked = k.launch({ DESK_PORT: '4306', ROOM_PORT: '4307' })
-      assert.equal((await once(blocked, 'exit'))[0], 1)
+      assert.equal((await within(blocked.gone, 'blocked exit'))[0], 1)
       assert.match(blocked.output, /Another program is using port 4306/)
       assert.doesNotMatch(blocked.output, /at .*\.js/)
     },
   )
+
+  test('a dead address is replaced and never shown', { timeout: 60000 }, async (t) => {
+    const k = kit(t, 4308)
+    const log = () =>
+      readFileSync(k.pidFile + '.log', 'utf8')
+        .trim()
+        .split('\n')
+    let server = await k.start({ FAKE_TUNNEL: 'first', USFLIX_PATIENCE: '2500' })
+    await k.action('connect')
+    const seen = new Set()
+    const opened = await until(
+      async () => {
+        const v = await k.view()
+        seen.add(v.status)
+        if (!v.remote) assert.equal(v.qr, '')
+        return v.remote && v
+      },
+      'second address',
+      25,
+    )
+    assert.ok([...seen].some((s) => /Checking that phones.*0:0/.test(s)))
+    assert.ok([...seen].some((s) => /trying a new one/i.test(s)))
+    assert.deepEqual([opened.status, log().length], ['', 2])
+    assert.ok(!log()[0].includes('http2') && log()[1].includes('--protocol http2'))
+    await k.action('quit')
+    await within(server.gone, 'server exit')
+
+    // Every address is dead.
+    server = await k.start({ FAKE_TUNNEL: 'dead', USFLIX_PATIENCE: '500' })
+    await k.action('connect')
+    const failed = await until(
+      async () => {
+        const v = await k.view()
+        assert.equal(v.remote, '')
+        return !v.running && v
+      },
+      'giving up',
+      25,
+    )
+    assert.match(failed.status, /addresses do not work right now/)
+    assert.equal(log().length, 4)
+    // Ending the room while checking must not bring a new tunnel back.
+    await k.action('connect')
+    await until(async () => /Checking/.test((await k.view()).status), 'checking')
+    await k.action('end')
+    await pause(3500)
+    assert.equal((await k.view()).running, false)
+    assert.equal(log().length, 5)
+    await k.action('quit')
+    await within(server.gone, 'server exit')
+
+    // A late address is worth waiting for. Starting over would only restart the wait.
+    server = await k.start({ FAKE_TUNNEL: 'slow' })
+    await k.action('connect')
+    await until(async () => (await k.view()).remote, 'slow address', 15)
+    assert.equal(log().length, 6)
+    await k.action('quit')
+    await within(server.gone, 'server exit')
+
+    // A network that blocks the lookup must not block movie night.
+    await k.start({ FAKE_TUNNEL: 'blocked', USFLIX_PATIENCE: '500' })
+    assert.match((await k.open()).status, /did not let UsFlix test/)
+  })
 })

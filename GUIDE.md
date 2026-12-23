@@ -18,7 +18,7 @@ Watch the same movie together on two phones. Each phone plays its own copy, and 
 ### On the PC
 
 1. Double-click **Start UsFlix.cmd**. Keep that window open and the PC awake. The dashboard opens in your browser.
-2. Click **Connect phones** and confirm. Wait until a QR code appears.
+2. Click **Connect phones** and confirm. Wait until a QR code appears. This can take several minutes, because UsFlix waits until the link really works. Do not click **End room** while it is checking.
 3. Scan the QR code with your Android phone and open it in Chrome.
 4. Click **Copy guest invite** and send it to your partner. **It works for one hour**, so send it when you are both ready.
 
@@ -58,6 +58,8 @@ Next time, start again from **Movie night** with new links.
 | You see | Do this |
 | --- | --- |
 | **This link is used or expired** | On the PC, click **New guest link** or **New host link**, then use the new one |
+| **This site can’t be reached** | Click **End room**, then **Connect phones**, and use the new links. Check that the PC is awake and online |
+| **Its addresses do not work right now** | Cloudflare has a problem. Wait a few minutes, or connect the PC to another internet connection, then click **Connect phones** |
 | **Different files** | The two copies are not the same. Both download again from the same Drive link |
 | **No sound is playing** or **No picture is showing** | That phone cannot play the file. Use an H.264 MP4 with AAC sound on both phones |
 | **Could not play this file** | Check that the download finished, then try again |

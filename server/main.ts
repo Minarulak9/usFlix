@@ -10,6 +10,7 @@ import { History } from './history.js'
 import { Chat, bucket } from './chat.js'
 import { Gifs } from './gifs.js'
 import { Surprises } from './surprises.js'
+import { reach } from './reach.js'
 import { alreadyRunning, bind, openBrowser } from './startup.js'
 import {
   roles,
@@ -95,6 +96,9 @@ for (const site of [app, consoleApp]) {
     next()
   })
 }
+// Lets this server recognise itself through the public address. It reveals nothing.
+const proof = key()
+app.get('/api/up', (_, res) => res.send(proof))
 app.use((req, res, next) => {
   if (!allowed(req) || (req.method !== 'GET' && !req.headers.origin)) return res.sendStatus(403)
   next()
@@ -378,34 +382,81 @@ function endRoom() {
   reset('ended')
   status = 'Room ended. Links, messages and delivered surprises were cleared.'
 }
-function startTunnel() {
+// Cloudflare can publish an address minutes after accepting the tunnel. A new tunnel starts
+// that wait again, so keep the first one for a good while.
+const TRIES = 2,
+  PATIENCE = Number(process.env.USFLIX_PATIENCE) || 6 * 60000
+function startTunnel(attempt = 1) {
   if (tunnel) return
-  status = 'Connecting to Cloudflare…'
+  status =
+    attempt === 1 ? 'Connecting to Cloudflare…' : 'The first address never worked. Trying a new one…'
   const args = ['tunnel', '--no-autoupdate', '--url', local]
+  // Some networks handle the default connection badly, so later tries use the other kind.
+  if (attempt > 1) args.push('--protocol', 'http2')
   const stand = process.env.USFLIX_TUNNEL
   const program = existsSync('data/cloudflared.exe') ? './data/cloudflared.exe' : 'cloudflared'
   const child = (tunnel = spawn(stand ? process.execPath : program, stand ? [stand, ...args] : args, {
     windowsHide: true,
   }))
   let output = '',
-    address = ''
-  function open() {
-    if (child !== tunnel || remote || !address) return
+    address = '',
+    verifying = false
+  const current = () => child === tunnel && !remote
+  function open(note = '') {
+    if (!current()) return
     reset('moved', true)
     remote = address
-    status = ''
+    status = note
+  }
+  async function verify() {
+    if (verifying || !current()) return
+    verifying = true
+    const began = Date.now(),
+      end = began + PATIENCE
+    const report = () => {
+      const s = Math.round((Date.now() - began) / 1000)
+      status =
+        (attempt === 1
+          ? 'Connected. '
+          : 'The first address never worked, so UsFlix is trying a new one. ') +
+        'Checking that phones can open the address… ' +
+        Math.floor(s / 60) +
+        ':' +
+        String(s % 60).padStart(2, '0') +
+        (s >= 20 ? '. Cloudflare can take several minutes. Leave this open.' : '')
+    }
+    report()
+    let result = await reach(address.slice(8), proof)
+    while (current() && result !== 'works' && Date.now() < end) {
+      await new Promise((next) => setTimeout(next, Date.now() - began < 60000 ? 2000 : 5000))
+      if (!current()) return
+      report()
+      result = await reach(address.slice(8), proof)
+    }
+    if (!current()) return
+    if (result === 'works') return open()
+    if (result === 'unknown')
+      return open(
+        'This network did not let UsFlix test the address. Try it on your phone before sharing.',
+      )
+    if (attempt < TRIES) {
+      stopTunnel()
+      return startTunnel(attempt + 1)
+    }
+    fail(
+      'Cloudflare connected but its addresses do not work right now. Wait a few minutes or try another internet connection, then connect again.',
+    )
   }
   function check(chunk: Buffer) {
-    if (child !== tunnel || remote) return
+    if (!current() || verifying) return
     output = (output + chunk.toString()).slice(-8192)
     const link = output.match(/https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com\b/i)?.[0]
     if (link && !address) {
       address = link
       // Normally the next lines confirm the connection. Do not wait forever if they change.
-      setTimeout(open, 15000).unref()
+      setTimeout(verify, 15000).unref()
     }
-    // A phone that opens the address too early can remember the failure for minutes.
-    if (/Registered tunnel connection/i.test(output)) open()
+    if (address && /Registered tunnel connection/i.test(output)) void verify()
   }
   child.stderr.on('data', check)
   child.stdout.on('data', check)
@@ -427,7 +478,7 @@ function startTunnel() {
   )
   child.on('exit', () => fail('Cloudflare refused the connection. Check the internet and try again.'))
   setTimeout(() => {
-    if (!remote) fail('Cloudflare did not answer in 45 seconds. Check the internet and try again.')
+    if (!address) fail('Cloudflare did not answer in 45 seconds. Check the internet and try again.')
   }, 45000).unref()
 }
 consoleApp.use((req, res, next) => {
@@ -442,12 +493,14 @@ consoleApp.get('/art', (_, res) => res.sendFile('UsFlix-Player.png', { root: 'de
 const invitation = (r: Role) =>
   access[r].session ? 'joined' : Date.now() < access[r].expires ? 'open' : 'expired'
 consoleApp.get('/room', async (_, res: Response) => {
+  await gifs.scan()
+  // Everything below is read in one go. A pause in between could pair a new address
+  // with links that were just cancelled.
   const base = remote || local
   const link = (r: Role) =>
     access[r].invite && Date.now() < access[r].expires ? base + '/#' + access[r].invite : ''
   const host = link('host')
-  await gifs.scan()
-  res.json({
+  const view = {
     remote,
     host,
     guest: link('guest'),
@@ -457,8 +510,9 @@ consoleApp.get('/room', async (_, res: Response) => {
     seats: room.state.seats,
     details: room.state.details,
     gifs: { ready: gifs.ids.length, skipped: gifs.skipped.slice(0, 5) },
-    qr: host && remote ? await QRCode.toDataURL(host, { margin: 2, width: 232 }) : '',
-  })
+  }
+  const qr = host && remote ? await QRCode.toDataURL(host, { margin: 2, width: 232 }) : ''
+  res.json({ ...view, qr })
 })
 consoleApp.post('/details', express.json({ limit: 4096 }), (req, res) => {
   const { title, download } = req.body ?? {}

@@ -78,6 +78,23 @@ const surprises: Surprises = new Surprises(history.db, process.env.USFLIX_SURPRI
 function tellHost() {
   access.host.socket?.emit('surprises', surprises.list())
 }
+// The loudest moment in each part of a voice message, from 0 to 9.
+function wave(wav: Buffer) {
+  const samples = Math.floor((wav.length - 44) / 2),
+    bars = 28
+  const peaks = Array.from({ length: bars }, (_, i) => {
+    let peak = 0
+    for (
+      let n = Math.floor((samples * i) / bars), end = Math.floor((samples * (i + 1)) / bars);
+      n < end;
+      n++
+    )
+      peak = Math.max(peak, Math.abs(wav.readInt16LE(44 + n * 2)))
+    return peak
+  })
+  const top = Math.max(...peaks, 1500)
+  return peaks.map((p) => Math.round((9 * p) / top))
+}
 const notes = () => [...clips.values()].map((v) => v.meta)
 function allowed(req: IncomingMessage) {
   const origin = req.headers.origin
@@ -179,7 +196,13 @@ app.post(
       b.readUInt32LE(40) !== b.length - 44
     )
       return res.sendStatus(400)
-    const meta: Note = { id: key(), role, time: Date.now() }
+    const meta: Note = {
+      id: key(),
+      role,
+      time: Date.now(),
+      seconds: (b.length - 44) / 32000,
+      wave: wave(b),
+    }
     clips.set(meta.id, { meta, bytes: b })
     while (clips.size > 12) clips.delete(clips.keys().next().value!)
     io.emit('notes', notes())

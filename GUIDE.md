@@ -43,14 +43,15 @@ When both phones are ready, tap **Start together** on your phone. If you stopped
 
 | To do this | Do this |
 | --- | --- |
-| Full screen | Turn the phone sideways, or tap **Cinema view** |
+| Full screen | Tap **Cinema view**, or turn the phone sideways |
 | Show the buttons | Tap the movie once |
 | Play, pause or skip | Either of you can. It changes both phones |
 | Send a heart | Double-tap the movie |
 | Chat, emoji, GIFs | Tap the speech bubble |
-| Send a voice note | Tap the microphone |
-| Take a break | Turn the phone sideways and tap **Break** |
-| Stop accidental taps | Turn the phone sideways and tap the lock |
+| Send a voice message | Hold the microphone, speak, then let go. Slide away to cancel |
+| Hear a voice message | Tap it over the movie or in the chat. The movie pauses for both of you, then continues |
+| Take a break | Tap **Break** in cinema view |
+| Stop accidental taps | Tap the lock in cinema view |
 | Hide pop-ups on your phone | Tap the bell in chat |
 
 **Secret surprises, only on your phone:** tap **Surprises**. Choose hearts, a letter or a photo, then **Right away** or **At a movie time**. Your partner sees nothing until it arrives. Add photos before the movie starts.
@@ -84,6 +85,6 @@ Copy this and send it with the link:
 > 1. Open this link in Safari. If you see a page from ngrok, tap **Visit Site**. Then tap **Join room**.
 > 2. Tap **Choose local file** and pick the movie from **Files → Downloads**.
 > 3. Tap **Check picture & sound**. If it works, tap **I’m ready**.
-> 4. Turn your phone sideways. I'll start the movie. ❤️
+> 4. I'll start the movie. Tap **Cinema view** and turn your phone sideways. ❤️
 
 More detail is in the [README](README.md).

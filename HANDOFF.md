@@ -22,7 +22,8 @@ Use identical fully downloaded MP4 files, Android Chrome and iPhone Safari on se
 
 - [ ] **Playback on iPhone.** Choose a file from Files, check picture and sound, play, pause, seek, lock the screen, take a call, reload, reselect and resume. Windows WebKit rejected local MP4 files even outside UsFlix, which says nothing about iPhone.
 - [ ] **Keyboard on iPhone.** Open chat in portrait and landscape and type during the movie. The composer should sit above the keyboard with the movie still visible and playing. Desktop tests only simulate a smaller screen.
-- [ ] **Voice notes.** Record and listen both ways during the movie. Safari may interrupt the movie sound. One early Phase 2 run stalled while preparing a note. Watch for it.
+- [ ] **Voice messages.** Hold to talk both ways during the movie, then tap to listen. The movie should pause for both and continue by itself. Safari may interrupt the movie sound while the microphone is open.
+- [ ] **Cinema view.** One tap should fill the screen sideways on Android. On iPhone the page turns itself, with the phone's rotation lock on and off.
 - [ ] **Double-tap heart.** It should not zoom, seek or show the timeline under the second tap.
 - [ ] **GIFs.** Send several real GIFs during a 1080p movie and watch for stutter or heating.
 - [ ] **Surprises.** Schedule one of each kind from Android and watch them arrive on the iPhone. Check whether the Android photo picker pauses the movie, and that HEIC photos either work or show a clear error.
@@ -59,6 +60,8 @@ Two Chrome sessions on one PC, with simulated network delay and a guest clock th
 
 - `Start UsFlix.cmd` runs `tools/launch.mjs`, which checks Node, looks for a running copy, installs or builds only when files changed, then starts the server.
 - `server/main.ts` claims both ports before it opens any saved data. Opening surprises returns scheduled ones to drafts, so a second copy must never get that far.
+- `Seek` in `client/Screen.tsx` replaces the browser's slider, whose late events once froze the bar and clock after a drag. In turned cinema view it measures down the screen.
+- `client/Voice.tsx` owns one audio element. Listening sends the `listen` command, and the movie continues only if nobody changed playback meanwhile.
 - `endRoom()` is the only full cleanup. A failed connection keeps the title and download link. Both save the position.
 - `server/address.ts` opens the ngrok address inside the server process, using the official `@ngrok/ngrok` package. It fetches `/api/up` through the public address before the dashboard shows any link. Temporary Cloudflare addresses were used first, but on December 23, 2026 none became reachable.
 - The key is in `data/ngrok.key`. Never log it, return it from `/room` or put it in a test.

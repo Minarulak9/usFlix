@@ -137,54 +137,100 @@
   white-space: nowrap;
 }
 .unlock {
-  bottom: max(14px, env(safe-area-inset-bottom));
-  right: max(18px, env(safe-area-inset-right));
+  bottom: max(14px, var(--safe-bottom));
+  right: max(18px, var(--safe-right));
   opacity: 0.85;
 }
 .wide .controls .break {
   width: auto;
   bottom: calc(100% + 3px);
-  right: max(20px, env(safe-area-inset-right));
+  right: max(20px, var(--safe-right));
 }
 .controls {
   background: linear-gradient(transparent, #0007 22%, #000e);
   padding-top: 16px;
 }
-.controls input {
+.seek {
+  position: relative;
+  flex: 1;
+  min-width: 0;
   height: 44px;
-  min-width: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
   touch-action: none;
-  appearance: none;
-  -webkit-appearance: none;
 }
-.controls input::-webkit-slider-thumb {
-  appearance: none;
-  background: white;
+.seek.off {
+  opacity: 0.5;
+}
+.track {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  margin-inline: 7px;
+  border-radius: 4px;
+  background: #ffffff45;
+}
+.fill {
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #ff6387, #ff9db1);
+}
+.knob {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px;
   border-radius: 50%;
+  background: white;
   box-shadow: 0 1px 6px #0007;
-  width: 15px;
-  height: 15px;
+  transition: scale 0.15s ease;
 }
-.controls input::-moz-range-thumb {
-  background: white;
-  border-radius: 50%;
-  width: 15px;
-  height: 15px;
-  border: 0;
+.seek:active:not(.off) .knob {
+  scale: 1.5;
+}
+.seek input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+.seek:has(input:focus-visible) {
+  outline: 2px solid var(--rose);
+  border-radius: 8px;
 }
 .progress {
   gap: 14px;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
+/* Play is the one everybody looks for. */
 .controls .play {
-  color: white;
+  flex: none !important;
+  width: 46px;
+  height: 46px;
+  margin-inline: 6px;
+  border-radius: 50%;
+  background: white;
+  color: var(--ink) !important;
+}
+.frame .controls .play svg {
+  width: 23px;
+  height: 23px;
+}
+.controls em {
+  font-weight: 700;
+}
+.keys {
+  padding-bottom: 6px;
 }
 .wide .progress {
   font-size: 14px;
 }
 .wide .controls {
-  padding-inline: max(24px, env(safe-area-inset-left)) max(24px, env(safe-area-inset-right));
+  padding-inline: max(24px, var(--safe-left)) max(24px, var(--safe-right));
 }
 .wide .controls .keys {
   gap: clamp(3px, 1.4vw, 22px);
@@ -192,9 +238,13 @@
 .wide .frame .keys button {
   min-width: 44px;
 }
+.wide .frame .keys .play {
+  width: 52px;
+  height: 52px;
+}
 .wide .frame .keys .play svg {
-  height: 30px;
-  width: 30px;
+  height: 27px;
+  width: 27px;
 }
 .wide .frame header {
   padding-block-end: 36px;
@@ -211,7 +261,15 @@
 }
 .controls,
 header {
-  transition: opacity 0.2s ease;
+  transition:
+    opacity 0.28s ease,
+    translate 0.28s ease;
+}
+.clean .controls:not(:has(:focus-visible)) {
+  translate: 0 14px;
+}
+.clean header {
+  translate: 0 -14px;
 }
 .counter {
   border: 1px solid #ffffff60;
@@ -233,11 +291,12 @@ a:focus-visible {
   outline-offset: 2px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .controls,
-  header,
-  .counter {
-    transition: none;
-    animation: none;
+  *,
+  *::before,
+  *::after,
+  ::backdrop {
+    animation: none !important;
+    transition: none !important;
   }
 }
 @media (orientation: landscape) and (max-height: 620px) and (min-width: 500px) {
@@ -261,7 +320,7 @@ a:focus-visible {
   .room .content {
     min-width: 0;
     margin: 0;
-    padding: 14px max(20px, env(safe-area-inset-right)) 14px 20px;
+    padding: 14px max(20px, var(--safe-right)) 14px 20px;
   }
   .room .seats {
     margin: 10px 0;
@@ -290,7 +349,7 @@ a:focus-visible {
     margin: 0;
   }
   .card .frame header {
-    padding-left: max(14px, env(safe-area-inset-left));
+    padding-left: max(14px, var(--safe-left));
     padding-right: 14px;
   }
   .room.selected:not(.wide .room) .frame {
@@ -307,28 +366,28 @@ a:focus-visible {
   }
 }
 @media (max-width: 580px) {
-  .wide .controls {
+  .wide:not(.turned) .controls {
     padding-inline: 6px;
   }
-  .wide .controls .keys {
+  .wide:not(.turned) .controls .keys {
     gap: 0;
     justify-content: space-around;
   }
-  .wide .keys .grow {
+  .wide:not(.turned) .keys .grow {
     display: none;
   }
-  .wide .pair {
+  .wide:not(.turned) .pair {
     display: none;
   }
-  .wide .frame .keys button {
+  .wide:not(.turned) .frame .keys button {
     flex: 1;
   }
-  .wide .progress {
+  .wide:not(.turned) .progress {
     padding-inline: 10px;
   }
   .room header {
     padding-inline: 16px;
-    padding-top: max(16px, env(safe-area-inset-top));
+    padding-top: max(16px, var(--safe-top));
   }
   .controls .keys .grow {
     flex: 1;
@@ -364,5 +423,44 @@ a:focus-visible {
   }
   .wide .controls .keys button {
     width: 44px;
+  }
+}
+
+/* Cinema view on a phone held upright whose browser cannot turn the screen itself. */
+@media (orientation: portrait) {
+  .turned {
+    inset: 0 auto auto 100%;
+    width: 100dvh;
+    height: 100vw;
+    min-height: 0;
+    transform-origin: 0 0;
+    transform: rotate(90deg);
+    --safe-top: env(safe-area-inset-right);
+    --safe-right: env(safe-area-inset-bottom);
+    --safe-bottom: env(safe-area-inset-left);
+    --safe-left: env(safe-area-inset-top);
+  }
+  .turned .card {
+    min-height: 0;
+  }
+  .turned dialog {
+    position: fixed;
+    inset: 50% auto auto 50%;
+    margin: 0;
+    width: min(88dvh, 415px);
+    max-height: 90vw;
+    transform: translate(-50%, -50%) rotate(90deg);
+  }
+  .turned .giftDialog img {
+    max-height: 46vw;
+  }
+}
+.wide .frame {
+  animation: cinema 0.35s ease-out;
+}
+@keyframes cinema {
+  from {
+    opacity: 0.2;
+    scale: 0.96;
   }
 }

@@ -63,9 +63,14 @@ export class Room {
   command(role: Role, cmd: Command, now = Date.now()) {
     const c = this.state.clock
     if (!cmd || cmd.rev !== c.rev) return false
-    if (cmd.action === 'pause' || cmd.action === 'break') {
+    const pauses = {
+      pause: '',
+      break: 'Taking a break. Play when you’re both back.',
+      listen: 'Paused for a voice message.',
+    }
+    if (cmd.action === 'pause' || cmd.action === 'break' || cmd.action === 'listen') {
       if (!c.started) return false
-      this.hold(cmd.action === 'break' ? 'Taking a break. Play when you’re both back.' : '', now)
+      this.hold(pauses[cmd.action], now)
       return true
     }
     if (!ready(this.state)) return false

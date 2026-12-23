@@ -143,10 +143,9 @@ test('two phones chat and react while the movie keeps playing', async ({ browser
   await expect(a.locator('.floatGif')).toHaveCount(0, { timeout: 6000 })
 
   // Denied microphone leaves everything else usable.
-  await press(b, 'Record a voice note')
-  await b.getByText('Record a note').click()
-  await expect(b.getByRole('alert')).toContainText('Microphone unavailable')
-  await press(b, 'Close voice notes')
+  await b.locator('.composer .mic').click()
+  await expect(b.locator('.talk')).toContainText('Microphone unavailable')
+  await expect(field(b)).toBeEnabled()
 
   // Double-tap low on the picture, where the timeline would appear after the first tap.
   await a.setViewportSize(landscape)
@@ -174,7 +173,7 @@ test('two phones chat and react while the movie keeps playing', async ({ browser
   for (const name of [
     'Open chat, new message',
     'Reactions',
-    'Voice notes',
+    'Hold to talk',
     'Lock controls',
     'Exit cinema',
   ]) {

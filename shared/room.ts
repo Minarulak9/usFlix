@@ -19,10 +19,11 @@ export type State = {
 }
 export type Command = {
   rev: number
-  action: 'play' | 'pause' | 'seek' | 'resume' | 'break'
+  action: 'play' | 'pause' | 'seek' | 'resume' | 'break' | 'listen'
   pos?: number
 }
-export type Note = { id: string; role: Role; time: number }
+// The wave holds loudness from 0 to 9, for drawing the message before it is downloaded.
+export type Note = { id: string; role: Role; time: number; seconds: number; wave: number[] }
 export const other = (role: Role): Role => (role === 'host' ? 'guest' : 'host')
 export const position = (c: Timeline, now: number) =>
   c.pos + (c.playing ? Math.max(0, now - c.at) / 1000 : 0)

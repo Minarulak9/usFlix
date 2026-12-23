@@ -1,4 +1,5 @@
 import { test, expect, webkit } from '@playwright/test'
+import { hold } from './helpers.mjs'
 import { readFile } from 'node:fs/promises'
 
 const desk = 'http://127.0.0.1:4210'
@@ -133,22 +134,14 @@ test('two browsers check, play, interrupt, reconnect and resume a local movie', 
   await expect(a.getByText('Both ready')).toBeVisible({ timeout: 18000 })
   await expect.poll(async () => Math.abs((await pos(a)) - (await pos(b)))).toBeLessThan(0.3)
   async function note(sender, recipient) {
-    await control(sender, 'Voice notes')
-    await sender.getByText('Record a note').click()
-    await sender.getByText(/Stop · [1-9]\d*s/).click()
-    const send = sender.getByText('Send voice note')
-    await expect(send.or(sender.getByRole('alert'))).toBeVisible()
-    if (!(await send.isVisible())) throw Error(await sender.getByRole('alert').innerText())
-    await send.click()
-    await expect(sender.locator('.clips audio').first()).toBeVisible()
-    await control(sender, 'Close voice notes')
-    await expect(recipient.getByText('New voice note')).toBeVisible()
-    await control(recipient, 'Voice notes')
+    await hold(sender, sender.locator('footer .mic'), 1600)
+    const pop = recipient.locator('.voicePop')
+    await expect(pop).toBeVisible()
     await shot(recipient, 'voice')
-    const audio = recipient.locator('.clips audio').first()
-    await audio.evaluate((el) => el.play())
-    await expect.poll(() => audio.evaluate((el) => el.currentTime)).toBeGreaterThan(0.1)
-    await control(recipient, 'Close voice notes')
+    await pop.locator('.voiceNote').click()
+    await expect(pop.getByRole('button', { name: /^Pause your partner/ })).toBeVisible()
+    await expect(pop.locator('.heard').first()).toBeVisible()
+    await expect(pop).toHaveCount(0, { timeout: 9000 })
   }
   if (!safari) {
     await note(a, b)

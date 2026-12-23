@@ -26,13 +26,13 @@ import {
   type State,
 } from '../shared/room'
 import { Player, inspect } from './player'
-import { Voice } from './Voice'
+import { HoldMic, movie, quietVoice, VoicePop } from './Voice'
 import { Chat } from './Chat'
 import { GiftLayer, arrange } from './Gifts'
 import { Planner } from './Surprises'
 import { Conversation, type Entry } from './conversation'
 import { Floats, GIF_PAGE, QuickEmoji, gifUrl, useFloats } from './Reactions'
-import { Controls, time, SeatRow, useWakeLock } from './Screen'
+import { canTurnScreen, Controls, fillScreen, time, SeatRow, useWakeLock } from './Screen'
 
 export function Brand() {
   return (
@@ -54,9 +54,11 @@ export function Cinema({ role }: { role: Role }) {
     [error, notify] = useState('')
   const [online, setOnline] = useState(false),
     [notes, setNotes] = useState<Note[]>([])
-  const [open, voice] = useState(false),
+  const [talking, setTalking] = useState(false),
+    [popped, pop] = useState<Note | null>(null),
     [seen, mark] = useState(''),
-    [full, expand] = useState(false)
+    [full, expand] = useState(false),
+    [turned, turn] = useState(false)
   const [elapsed, tick] = useState(0),
     [countdown, count] = useState(0),
     [checking, check] = useState(false)
@@ -101,8 +103,7 @@ export function Cinema({ role }: { role: Role }) {
     started = !!c?.started
   const unread = notes.filter((n) => n.role !== role).at(-1)?.id || ''
   const newest = entries.filter((m) => m.role !== role).at(-1)?.id || ''
-  const unreadChat = !!newest && newest !== read,
-    unreadNote = !!unread && unread !== seen
+  const unreadChat = (!!newest && newest !== read) || (!!unread && unread !== seen)
   const duration = me?.file?.duration || 0
   const p = () => controller.current!
   const active = !!(loaded && started && me?.ready && !different)
@@ -120,13 +121,21 @@ export function Cinema({ role }: { role: Role }) {
   }
   useEffect(() => {
     const v = video.current!
+    // Messages that were here before this phone joined do not pop up.
+    let known: Set<string> | undefined
     const player = (controller.current = new Player(
       v,
       role,
       setState,
       notify,
       setOnline,
-      setNotes,
+      (list) => {
+        setNotes(list)
+        const fresh = known && list.filter((n) => n.role !== role && !known!.has(n.id)).at(-1)
+        known = new Set(list.map((n) => n.id))
+        if (!list.length) pop(null)
+        else if (fresh && !view.current.quiet && !view.current.chatting) pop(fresh)
+      },
       latency,
       previewMode,
     ))
@@ -169,6 +178,7 @@ export function Cinema({ role }: { role: Role }) {
     })
     return () => {
       conversation.close()
+      quietVoice()
       player.close()
       clearTimeout(tapTimer.current)
       clearTimeout(toastTimer.current)
@@ -202,16 +212,79 @@ export function Cinema({ role }: { role: Role }) {
       // The minimum width keeps an open portrait keyboard from looking like a rotation.
       '(orientation: landscape) and (max-height: 620px) and (min-width: 500px)',
     )
+    const upright = window.matchMedia('(orientation: portrait)')
+    let sideways = false
     function orient() {
-      if (media.matches) expand(true)
+      if (media.matches) {
+        sideways = true
+        expand(true)
+      } else if (upright.matches && sideways) {
+        // Turning the phone back up leaves cinema view, like other video apps.
+        sideways = false
+        expand(false)
+      }
     }
     orient()
     media.addEventListener('change', orient)
-    return () => media.removeEventListener('change', orient)
+    upright.addEventListener('change', orient)
+    return () => {
+      media.removeEventListener('change', orient)
+      upright.removeEventListener('change', orient)
+    }
   }, [active])
   useEffect(() => {
-    if (open) mark(unread)
-  }, [open, unread])
+    if (!wide) {
+      turn(false)
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
+      return
+    }
+    // Leaving full screen with the phone's own back gesture leaves cinema view too.
+    let filled = !!document.fullscreenElement
+    function change() {
+      if (filled && !document.fullscreenElement) expand(false)
+      filled = !!document.fullscreenElement
+    }
+    document.addEventListener('fullscreenchange', change)
+    return () => document.removeEventListener('fullscreenchange', change)
+  }, [wide])
+  // Runs inside the tap, because browsers allow full screen only then.
+  function cinema(on: boolean) {
+    expand(on)
+    reveal()
+    if (!on) return
+    if (!canTurnScreen()) return turn(true)
+    void fillScreen(true).then((done) => turn(!done))
+  }
+  // A voice message pauses the movie on both phones and then continues it, unless somebody
+  // pressed something else in the meantime.
+  useEffect(() => {
+    let expected = 0,
+      retry = 0
+    movie.hold = () => {
+      clearTimeout(retry)
+      const clock = p().state?.clock
+      if (!clock?.playing) return
+      expected = clock.rev + 1
+      p().command('listen')
+    }
+    movie.release = () => {
+      let tries = 0
+      const resume = () => {
+        const clock = p().state?.clock
+        if (!expected || !clock || clock.rev > expected) expected = 0
+        else if (clock.rev === expected) {
+          expected = 0
+          if (!clock.playing) p().command('play')
+        } else if (++tries < 15) retry = window.setTimeout(resume, 200)
+        else expected = 0
+      }
+      resume()
+    }
+    return () => {
+      clearTimeout(retry)
+      movie.hold = movie.release = () => {}
+    }
+  }, [])
   useEffect(() => {
     function key(e: KeyboardEvent) {
       // An open dialog closes itself first.
@@ -229,6 +302,7 @@ export function Cinema({ role }: { role: Role }) {
       markRead(newest)
       mark(unread)
       setToast(null)
+      pop(null)
     }
   }, [chatting, newest, unread])
   const loadGifs = useCallback(() => {
@@ -266,6 +340,7 @@ export function Cinema({ role }: { role: Role }) {
     if (value) {
       clearFloats()
       setToast(null)
+      pop(null)
     }
   }, [])
   const react = useCallback((emoji: Emoji) => {
@@ -274,7 +349,8 @@ export function Cinema({ role }: { role: Role }) {
   const send = useCallback((content: { text?: string; gif?: string }) => talk.current!.send(content), [])
   const retry = useCallback((id: string) => talk.current!.retry(id), [])
   const discard = useCallback((id: string) => talk.current!.discard(id), [])
-  const record = useCallback(() => voice(true), [])
+  const heard = useCallback(() => popped && mark(popped.id), [popped])
+  const closePop = useCallback(() => pop(null), [])
   const closePanel = useCallback(() => openPanel(''), [])
   const position = useCallback(
     () => (controller.current?.state?.clock.started ? video.current!.currentTime : 0),
@@ -290,6 +366,8 @@ export function Cinema({ role }: { role: Role }) {
   function tap(e: { timeStamp: number; clientX: number; clientY: number }) {
     const last = lastTap.current
     clearTimeout(tapTimer.current)
+    // Turning the phone opened cinema view without a tap, so full screen has to wait for one.
+    if (wide && !turned && !document.fullscreenElement && canTurnScreen()) void fillScreen(false)
     if (
       active &&
       !locked &&
@@ -386,7 +464,11 @@ export function Cinema({ role }: { role: Role }) {
   const mode = active || testing
   const disabled = !online || checking
   return (
-    <main className={(wide ? 'wide ' : '') + (panel ? 'chatting' : '')}>
+    <main
+      className={
+        (wide ? 'wide ' : '') + (wide && turned && !panel ? 'turned ' : '') + (panel ? 'chatting' : '')
+      }
+    >
       <section className={'card room ' + (mode ? 'selected' : '')}>
         <input
           ref={input}
@@ -404,7 +486,7 @@ export function Cinema({ role }: { role: Role }) {
             'frame ' +
             (mode ? '' : 'art') +
             ' ' +
-            (active && playing && !visible && !hint && !open && online ? 'clean' : '')
+            (active && playing && !visible && !hint && !talking && online ? 'clean' : '')
           }
         >
           <video
@@ -443,7 +525,10 @@ export function Cinema({ role }: { role: Role }) {
             </div>
           )}
           {!quiet && <Floats floats={floats} />}
-          <div aria-live="polite">
+          <div className="pops" aria-live="polite">
+            {popped && !quiet && !chatting && !testing && (
+              <VoicePop key={popped.id} note={popped} heard={heard} close={closePop} />
+            )}
             {toast && !quiet && !chatting && (
               <div className="toast" key={toast.id}>
                 <div className={'avatar ' + toast.role} aria-hidden="true" />
@@ -481,7 +566,7 @@ export function Cinema({ role }: { role: Role }) {
               elapsed={elapsed}
               duration={duration}
               full={wide}
-              setFull={expand}
+              setFull={cinema}
               locked={wide && locked}
               setLock={lock}
               muted={muted}
@@ -497,8 +582,7 @@ export function Cinema({ role }: { role: Role }) {
                 p().skip(seconds)
                 reveal()
               }}
-              unread={unreadNote}
-              voice={() => voice(true)}
+              talking={setTalking}
               unreadChat={unreadChat}
               chat={() => chat(true)}
               plan={role === 'host' ? () => openPanel('surprises') : undefined}
@@ -628,13 +712,7 @@ export function Cinema({ role }: { role: Role }) {
           ) : (
             <>
               <QuickEmoji react={react} disabled={!online} />
-              <button
-                className="main"
-                onClick={() => {
-                  expand(true)
-                  reveal()
-                }}
-              >
+              <button className="main" onClick={() => cinema(true)}>
                 <ArrowsOut />
                 Cinema view
               </button>
@@ -646,10 +724,10 @@ export function Cinema({ role }: { role: Role }) {
                 <ChatCircle />
                 {unreadChat ? 'New message' : 'Chat'}
               </button>
-              <button onClick={() => voice(true)} disabled={!online || testing}>
+              <HoldMic disabled={!online || testing} active={setTalking}>
                 <Microphone />
-                {unreadNote ? 'New voice note' : 'Voice notes'}
-              </button>
+                Hold to talk
+              </HoldMic>
               {role === 'host' && (
                 <button onClick={() => openPanel('surprises')} disabled={testing}>
                   <GiftIcon />
@@ -681,7 +759,6 @@ export function Cinema({ role }: { role: Role }) {
             discard={discard}
             react={react}
             loadGifs={loadGifs}
-            record={record}
             close={closePanel}
           />
         )}
@@ -692,16 +769,6 @@ export function Cinema({ role }: { role: Role }) {
             duration={Math.min(duration, them?.file?.duration || duration)}
             position={position}
             close={closePanel}
-          />
-        )}
-        {open && (
-          <Voice
-            role={role}
-            notes={notes}
-            close={() => {
-              voice(false)
-              reveal()
-            }}
           />
         )}
       </section>

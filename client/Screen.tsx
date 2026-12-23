@@ -20,6 +20,7 @@ import {
 } from '@phosphor-icons/react'
 import type { Role, Seat, Command, Emoji } from '../shared/room'
 import { QuickEmoji } from './Reactions'
+import { HoldMic } from './Voice'
 
 export const time = (n: number) =>
   [Math.floor(n / 3600), Math.floor(n / 60) % 60, Math.floor(n) % 60]
@@ -116,6 +117,111 @@ export function SeatRow({
     </div>
   )
 }
+// The phone's own slider can report its last value after the finger has lifted, which left the
+// bar and the clock stuck while the movie went on. This one follows the finger itself.
+function Seek({
+  at,
+  duration,
+  disabled,
+  show,
+  seek,
+}: {
+  at: number
+  duration: number
+  disabled: boolean
+  show: (n?: number) => void
+  seek: (n: number) => void
+}) {
+  const track = useRef<HTMLDivElement>(null),
+    finger = useRef<number | null>(null),
+    timer = useRef(0)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  useEffect(() => {
+    if (disabled) {
+      finger.current = null
+      show(undefined)
+    }
+  }, [disabled])
+  function point(e: { clientX: number; clientY: number }) {
+    const r = track.current!.getBoundingClientRect()
+    // In turned cinema view the bar runs down the screen.
+    const part = r.height > r.width ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width
+    return Math.max(0, Math.min(1, part)) * duration
+  }
+  function commit(n: number) {
+    show(n)
+    seek(n)
+    // Long enough for the room to answer on a slow connection.
+    clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => show(undefined), 900)
+  }
+  const percent = Math.min(100, (100 * at) / (duration || 1)) + '%'
+  return (
+    <div
+      className={'seek ' + (disabled ? 'off' : '')}
+      onPointerDown={(e) => {
+        if (disabled || e.button || finger.current !== null) return
+        e.currentTarget.setPointerCapture(e.pointerId)
+        finger.current = e.pointerId
+        clearTimeout(timer.current)
+        show(point(e))
+      }}
+      onPointerMove={(e) => {
+        if (finger.current === e.pointerId) show(point(e))
+      }}
+      onPointerUp={(e) => {
+        if (finger.current !== e.pointerId) return
+        finger.current = null
+        commit(point(e))
+      }}
+      onPointerCancel={(e) => {
+        if (finger.current !== e.pointerId) return
+        finger.current = null
+        show(undefined)
+      }}
+    >
+      <div className="track" ref={track}>
+        <div className="fill" style={{ width: percent }} />
+        <div className="knob" style={{ left: percent }} />
+      </div>
+      {/* For keyboards and screen readers. Touches never reach it. */}
+      <input
+        type="range"
+        aria-label="Movie position"
+        aria-valuetext={time(at)}
+        disabled={disabled}
+        min={0}
+        max={duration}
+        step={1}
+        value={at}
+        onChange={(e) => {
+          const n = +e.target.value
+          show(n)
+          clearTimeout(timer.current)
+          timer.current = window.setTimeout(() => commit(n), 400)
+        }}
+      />
+    </div>
+  )
+}
+// Real full screen turned sideways, where the browser allows it. iPhones do not, so the
+// caller turns the page itself. Must run directly inside a tap.
+export async function fillScreen(sideways: boolean) {
+  const root = document.documentElement
+  const lock = (screen.orientation as { lock?: (to: string) => Promise<void> } | undefined)?.lock
+  try {
+    if (!document.fullscreenElement) await root.requestFullscreen({ navigationUI: 'hide' })
+    if (sideways) await lock!.call(screen.orientation, 'landscape')
+    return true
+  } catch {
+    return false
+  }
+}
+export const canTurnScreen = () =>
+  !!document.documentElement.requestFullscreen &&
+  !!screen.orientation &&
+  'lock' in screen.orientation &&
+  matchMedia('(pointer: coarse)').matches
 export function Controls({
   playing,
   together,
@@ -130,8 +236,7 @@ export function Controls({
   mute,
   command,
   skip,
-  unread,
-  voice,
+  talking,
   unreadChat,
   chat,
   plan,
@@ -152,8 +257,7 @@ export function Controls({
   mute: () => void
   command: (name: Command['action'], pos?: number) => void
   skip: (seconds: number) => void
-  unread: boolean
-  voice: () => void
+  talking: (on: boolean) => void
   unreadChat: boolean
   chat: () => void
   plan?: () => void
@@ -161,12 +265,12 @@ export function Controls({
   react: (e: Emoji) => void
   reveal: () => void
 }) {
-  const [scrub, drag] = useState<number>()
+  // Where a finger or a fresh seek has put the bar, until the movie arrives there.
+  const [aim, show] = useState<number>()
   const [reacting, openReact] = useState(false)
-  const at = scrub ?? elapsed
+  const at = aim ?? elapsed
   function seek(n: number) {
     command('seek', n)
-    drag(undefined)
     reveal()
   }
   if (locked)
@@ -187,33 +291,7 @@ export function Controls({
     <div className="controls" onPointerDown={reveal} onKeyDown={reveal}>
       <div className="progress row">
         <span>{time(at)}</span>
-        <input
-          type="range"
-          aria-label="Movie position"
-          aria-valuetext={time(at)}
-          disabled={!together}
-          min={0}
-          max={duration}
-          step={0.1}
-          value={at}
-          style={{
-            background:
-              'linear-gradient(to right,var(--rose) ' +
-              Math.min(100, (100 * at) / (duration || 1)) +
-              '%,#ffffff50 0) center / 100% 4px no-repeat',
-          }}
-          onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
-          onChange={(e) => {
-            drag(+e.target.value)
-            reveal()
-          }}
-          onPointerCancel={() => drag(undefined)}
-          onPointerUp={(e) => seek(+e.currentTarget.value)}
-          onKeyUp={(e) => {
-            if (scrub !== undefined) seek(+e.currentTarget.value)
-          }}
-          onBlur={() => drag(undefined)}
-        />
+        <Seek at={at} duration={duration} disabled={!together} show={show} seek={seek} />
         <span>{time(duration)}</span>
       </div>
       <div className="row keys">
@@ -261,22 +339,15 @@ export function Controls({
             {planAlert && <i />}
           </button>
         )}
-        <button className="voice" aria-label="Voice notes" onClick={voice}>
+        <HoldMic className="voice" disabled={!online} active={talking}>
           <Microphone />
-          {unread && <i />}
-        </button>
+        </HoldMic>
         {full && (
           <button className="lock" aria-label="Lock controls" onClick={() => setLock(true)}>
             <LockSimple />
           </button>
         )}
-        <button
-          aria-label={full ? 'Exit cinema' : 'Enter cinema'}
-          onClick={() => {
-            setFull(!full)
-            reveal()
-          }}
-        >
+        <button aria-label={full ? 'Exit cinema' : 'Enter cinema'} onClick={() => setFull(!full)}>
           {full ? <ArrowsIn /> : <ArrowsOut />}
         </button>
       </div>

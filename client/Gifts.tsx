@@ -18,7 +18,12 @@ const photoUrl = (id: string) => '/api/photos/' + id
 
 export function GiftDialog({ gift, close }: { gift: Gift; close: () => void }) {
   return (
-    <Sheet className="giftDialog" title={giftNames[gift.kind]} closeLabel="Close" close={close}>
+    <Sheet
+      className={'giftDialog ' + gift.kind}
+      title={giftNames[gift.kind]}
+      closeLabel="Close"
+      close={close}
+    >
       {gift.photo && <img src={photoUrl(gift.photo)} alt={gift.text || 'Shared photo'} />}
       {gift.text && <p>{gift.text}</p>}
     </Sheet>
@@ -50,22 +55,25 @@ export function Reveal({
     return (
       <div className="reveal">
         <div className="shower" aria-hidden="true">
-          {Array.from({ length: 14 }, (_, i) => (
+          {Array.from({ length: 22 }, (_, i) => (
             <span
               key={i}
               style={{
-                [i % 2 ? 'left' : 'right']: 1 + ((i * 7) % 17) + '%',
-                top: 8 + ((i * 23) % 70) + '%',
-                animationDelay: ((i * 0.35) % 3) + 's',
-                fontSize: 20 + ((i * 11) % 22) + 'px',
+                [i % 2 ? 'left' : 'right']: 1 + ((i * 7) % 23) + '%',
+                top: 12 + ((i * 23) % 66) + '%',
+                color: ['#ff6387', '#ff9db1', '#ffd0da'][i % 3],
+                animationDelay: ((i * 0.31) % 3.4) + 's',
+                fontSize: 16 + ((i * 11) % 26) + 'px',
               }}
             >
-              {i % 3 ? '❤️' : '💕'}
+              <Heart weight="fill" />
             </span>
           ))}
         </div>
-        <div className="giftCard" role="status">
-          <Heart weight="fill" />
+        <div className="giftCard hearts" role="status">
+          <span className="seal">
+            <Heart weight="fill" />
+          </span>
           <p>{gift.text || 'Just for you'}</p>
           {dismiss}
         </div>
@@ -81,8 +89,17 @@ export function Reveal({
             reading?.()
           }}
         >
-          {gift.photo ? <img src={photoUrl(gift.photo)} alt="" /> : <EnvelopeSimple weight="fill" />}
-          <span>{gift.kind === 'letter' ? 'A letter for you' : gift.text || 'A photo for you'}</span>
+          {gift.photo ? (
+            <img src={photoUrl(gift.photo)} alt="" />
+          ) : (
+            <span className="seal">
+              <EnvelopeSimple weight="fill" />
+            </span>
+          )}
+          <span className="what">
+            <b>{gift.kind === 'letter' ? 'A letter for you' : gift.text || 'A photo for you'}</b>
+            <small>Tap to open</small>
+          </span>
         </button>
         {dismiss}
       </div>

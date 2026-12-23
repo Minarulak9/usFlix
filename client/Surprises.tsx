@@ -297,9 +297,11 @@ export const Planner = memo(function Planner({
         open({ ...s, timed: s.status === 'scheduled' || (s.status === 'draft' && s.at !== null) })
       }}
     >
-      <KindIcon kind={s.kind} />
+      <span className="seal">
+        <KindIcon kind={s.kind} />
+      </span>
       {s.at !== null && <b>{stamp(s.at)}</b>}
-      <span>{s.text || giftNames[s.kind]}</span>
+      <span className="words">{s.text || giftNames[s.kind]}</span>
       {states[s.status] && <em>{states[s.status]}</em>}
       {s.status === 'waiting' ? <em>Cancel</em> : <CaretRight />}
     </button>
@@ -337,7 +339,9 @@ export const Planner = memo(function Planner({
           <div className="kinds tiles">
             {kinds.map((kind) => (
               <button key={kind} onClick={() => create(kind, false)}>
-                <KindIcon kind={kind} />
+                <span className="seal">
+                  <KindIcon kind={kind} />
+                </span>
                 {giftNames[kind]}
               </button>
             ))}

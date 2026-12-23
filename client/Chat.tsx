@@ -12,6 +12,7 @@ import {
 import { TEXT_LIMIT, type Emoji, type Gift, type Note, type Role } from '../shared/room'
 import type { Entry } from './conversation'
 import { Keepsake } from './Gifts'
+import { HoldMic, VoiceNote } from './Voice'
 import { GIF_PAGE, GifImage, QuickEmoji } from './Reactions'
 
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -53,7 +54,6 @@ type Props = {
   discard: (id: string) => void
   react: (e: Emoji) => void
   loadGifs: () => void
-  record: () => void
   close: () => void
 }
 // Memoized because the player around it renders several times a second.
@@ -84,7 +84,7 @@ export const Chat = memo(function Chat(p: Props) {
   ].sort((a, b) => a.time - b.time)
   const unsent = p.entries.filter((e) => e.status)
   const bubble = (e: Entry) => (
-    <div key={e.id} className={'message ' + (e.role === p.role ? 'mine' : '')}>
+    <div key={e.id} className={'message ' + (e.role === p.role ? 'mine ' : '') + (e.status ?? '')}>
       {e.role !== p.role && <div className={'avatar ' + e.role} aria-hidden="true" />}
       <div>
         <span className="sr-only">{e.role === p.role ? 'You' : 'Partner'}: </span>
@@ -145,12 +145,7 @@ export const Chat = memo(function Chat(p: Props) {
               <div key={e.id} className={'message ' + (e.role === p.role ? 'mine' : '')}>
                 {e.role !== p.role && <div className={'avatar ' + e.role} aria-hidden="true" />}
                 <div className="noteBubble">
-                  <audio
-                    controls
-                    preload="metadata"
-                    src={'/api/notes/' + e.id}
-                    aria-label={(e.role === p.role ? 'Your' : 'Partner’s') + ' voice note'}
-                  />
+                  <VoiceNote note={e} mine={e.role === p.role} />
                   <time>{clock(e.time)}</time>
                 </div>
               </div>
@@ -199,15 +194,9 @@ export const Chat = memo(function Chat(p: Props) {
             <PaperPlaneTilt weight="fill" />
           </button>
         ) : (
-          <button
-            type="button"
-            className="round"
-            aria-label="Record a voice note"
-            disabled={!p.online}
-            onClick={p.record}
-          >
+          <HoldMic className="round" disabled={!p.online}>
             <Microphone weight="fill" />
-          </button>
+          </HoldMic>
         )}
       </form>
       {tray && (

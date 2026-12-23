@@ -8,8 +8,11 @@ import './cinema.css'
 import './chat.css'
 import './gifts.css'
 const invite = location.hash.slice(1)
+// Pasting a new invitation into this tab changes only the part after #, which does not reload.
+window.addEventListener('hashchange', () => location.reload())
 function App() {
   const [role, setRole] = useState<Role>(),
+    [retry, allowRetry] = useState(false),
     [error, fail] = useState(''),
     [busy, setBusy] = useState(!invite)
   useEffect(() => {
@@ -22,17 +25,29 @@ function App() {
   }, [])
   async function join() {
     setBusy(true)
+    fail('')
+    allowRetry(false)
+    let status = 0
     try {
       const r = await fetch('/api/join', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ invite }),
       })
+      status = r.status
       if (!r.ok) throw Error()
       history.replaceState(null, '', '/')
       setRole((await r.json()).role)
     } catch {
-      fail('This link is used or expired. Ask for a fresh invitation.')
+      const unreachable = !status || status >= 500
+      allowRetry(unreachable)
+      fail(
+        unreachable
+          ? 'Could not reach the room. Check your connection and try again.'
+          : status === 409
+            ? 'This browser already holds the other seat. Open this link in a private window or another browser.'
+            : 'This link is used or expired. Ask for a fresh invitation.',
+      )
     } finally {
       setBusy(false)
     }
@@ -60,7 +75,7 @@ function App() {
                   ? 'Checking invitation…'
                   : 'Open the invitation from the host to join.')}
           </p>
-          {invite && !error && (
+          {invite && (!error || retry) && (
             <button className="main" disabled={busy} onClick={join}>
               <Play weight="fill" />
               {busy ? 'Joining…' : 'Join room'}

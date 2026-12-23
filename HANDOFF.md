@@ -1,6 +1,6 @@
 # UsFlix · Where to continue
 
-**Phases 3 and 4 built on December 23, 2026.** Chat, reactions, GIFs, quiet mode and secret surprises work in two desktop Chrome sessions. **Nothing has been verified on a real iPhone or Android phone yet.** Do the device test below before Phase 5.
+**The software for all five phases was built by December 23, 2026.** It works in two desktop Chrome sessions, and automated tests rehearse two dates with a restart between them. **Nothing has been verified on a real iPhone or Android phone yet, and no real Cloudflare connection was opened after the Phase 5 changes.** Phase 5 is finished only after one full movie night on both phones.
 
 ## Start and verify
 
@@ -46,8 +46,21 @@ Use identical fully downloaded MP4 files, Android Chrome and iPhone Safari on se
 - Photo cleanup deletes only files recorded in the `photos` table. `USFLIX_SURPRISES` points tests at another folder. Always set it when using another database.
 - `client/Surprises.tsx` is the host editor. `client/Gifts.tsx` is both the guest's reveal and the host's preview.
 
-## Phase 5 · Make it repeatable
+## How a session starts and ends
 
-Follow section 11 of the [plan](PROJECT-PLAN.md) after the phone test. Rehearse one full movie from launch to **End room**, then a second date with no stale messages or invitations. Fix what the rehearsal shows, improve error messages, and decide whether a stable address is worth it.
+- `Start UsFlix.cmd` runs `tools/launch.mjs`, which checks Node, looks for a running copy, installs or builds only when files changed, then starts the server.
+- `server/main.ts` claims both ports before it opens any saved data. Opening surprises returns scheduled ones to drafts, so a second copy must never get that far.
+- `endRoom()` is the only full cleanup. A failed tunnel keeps the title and link. Both save the position.
+- The dashboard shows the address after cloudflared logs `Registered tunnel connection`, or 15 seconds after the address if that text ever changes.
+- On Windows, cloudflared stops with the server, even after a crash. The rehearsal test checks this with a stand-in process.
+- Phones receive a `closed` reason before a planned disconnect. After a restart they ask `/api/me` and stop retrying when their seat is gone.
+- `USFLIX_TUNNEL` replaces cloudflared with a script in tests. `USFLIX_OPEN=0` keeps the browser closed.
+
+## The real movie night
+
+1. Finish the phone checklist above with a short clip.
+2. Watch one full movie from **Start UsFlix.cmd** to **Close UsFlix**. Note any stall, drift, heat or battery problem and the movie time.
+3. Start a second evening. Check for old messages, links or opened surprises, and that **Continue together** offers the right moment.
+4. Then decide whether a changing address is a nuisance. A fixed one needs a domain with a named Cloudflare tunnel, or an ngrok account.
 
 Do not commit personal media, databases, invitations or tunnel binaries. No subtitles or live calls are planned.

@@ -10,6 +10,7 @@ import { History } from './history.js'
 import { Chat, bucket } from './chat.js'
 import { Gifs } from './gifs.js'
 import { Surprises } from './surprises.js'
+import { alreadyRunning, bind, openBrowser } from './startup.js'
 import {
   roles,
   emojis,
@@ -19,6 +20,7 @@ import {
   type Note,
   type Receipt,
   type Reaction,
+  type Closing,
 } from '../shared/room.js'
 
 const port = Number(process.env.ROOM_PORT || 4171),
@@ -28,11 +30,32 @@ const local = 'http://127.0.0.1:' + port,
 const key = () => randomBytes(32).toString('hex')
 const ticket = () => ({
   invite: key(),
+  used: '',
   expires: Date.now() + 3600000,
   session: '',
   socket: null as Socket | null,
 })
 const access = { host: ticket(), guest: ticket() }
+const app = express(),
+  consoleApp = express(),
+  http = createServer(app),
+  consoleHttp = createServer(consoleApp)
+// Claim both ports before opening any saved data. A second copy must not touch the
+// surprises of a movie night that is already running.
+for (const [server, wanted] of [
+  [consoleHttp, admin],
+  [http, port],
+] as const) {
+  if (await bind(server, wanted)) continue
+  if (await alreadyRunning(desk)) {
+    console.log('UsFlix is already running. Opening its dashboard.')
+    openBrowser(desk)
+    process.exit(0)
+  }
+  console.error('Another program is using port ' + wanted + '. Close it and start UsFlix again.')
+  process.exit(1)
+}
+// Everything below runs without waiting, so no request arrives before its route exists.
 const history = new History(process.env.USFLIX_DB)
 let room = new Room(),
   remote = '',
@@ -47,9 +70,6 @@ function tellHost() {
   access.host.socket?.emit('surprises', surprises.list())
 }
 const notes = () => [...clips.values()].map((v) => v.meta)
-const app = express(),
-  consoleApp = express(),
-  http = createServer(app)
 function allowed(req: IncomingMessage) {
   const origin = req.headers.origin
   const from = origin || (req.headers.host === local.slice(7) ? local : 'https://' + req.headers.host)
@@ -99,9 +119,16 @@ app.post('/api/join', express.json({ limit: 512 }), (req, res) => {
   const role = roles.find(
     (r) => access[r].invite && access[r].invite === req.body?.invite && access[r].expires > Date.now(),
   )
-  if (!role) return res.sendStatus(403)
+  if (!role) {
+    // Tapping the same invitation again returns to the seat it already opened.
+    const mine = who(req)
+    if (mine && access[mine].used && access[mine].used === req.body?.invite)
+      return res.json({ role: mine })
+    return res.sendStatus(403)
+  }
   if (who(req) && who(req) !== role) return res.sendStatus(409)
   const seat = access[role]
+  seat.used = seat.invite
   seat.invite = ''
   seat.session = key()
   res.cookie('usflix', seat.session, {
@@ -323,59 +350,84 @@ setInterval(() => {
   }
 }, 300).unref()
 
-function invalidate(r: Role) {
+function invalidate(r: Role, reason: Closing) {
   const old = access[r]
   access[r] = ticket()
+  old.socket?.emit('closed', reason)
   old.socket?.disconnect(true)
   room.state.seats[r] = { online: false, ready: false, file: null }
 }
-function reset(keepDetails = false) {
+function reset(reason: Closing, keepDetails = false) {
   history.save(room.state)
   const info = room.state.details
-  for (const r of roles) invalidate(r)
+  for (const r of roles) invalidate(r, reason)
   room = new Room()
   if (keepDetails) room.state.details = info
   clips.clear()
   chat.clear()
   surprises.expire()
 }
-function closeTunnel() {
+function stopTunnel() {
   const current = tunnel
   tunnel = undefined
-  current?.kill()
   remote = ''
-  status = ''
-  reset()
+  current?.kill()
+}
+function endRoom() {
+  stopTunnel()
+  reset('ended')
+  status = 'Room ended. Links, messages and delivered surprises were cleared.'
 }
 function startTunnel() {
   if (tunnel) return
   status = 'Connecting to Cloudflare…'
+  const args = ['tunnel', '--no-autoupdate', '--url', local]
+  const stand = process.env.USFLIX_TUNNEL
   const program = existsSync('data/cloudflared.exe') ? './data/cloudflared.exe' : 'cloudflared'
-  const child = (tunnel = spawn(program, ['tunnel', '--no-autoupdate', '--url', local], {
+  const child = (tunnel = spawn(stand ? process.execPath : program, stand ? [stand, ...args] : args, {
     windowsHide: true,
   }))
-  let line = ''
+  let output = '',
+    address = ''
+  function open() {
+    if (child !== tunnel || remote || !address) return
+    reset('moved', true)
+    remote = address
+    status = ''
+  }
   function check(chunk: Buffer) {
     if (child !== tunnel || remote) return
-    line = (line + chunk.toString()).slice(-4096)
-    const link = line.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com\b/i)?.[0]
-    if (link) {
-      reset(true)
-      remote = link
-      status = ''
+    output = (output + chunk.toString()).slice(-8192)
+    const link = output.match(/https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com\b/i)?.[0]
+    if (link && !address) {
+      address = link
+      // Normally the next lines confirm the connection. Do not wait forever if they change.
+      setTimeout(open, 15000).unref()
     }
+    // A phone that opens the address too early can remember the failure for minutes.
+    if (/Registered tunnel connection/i.test(output)) open()
   }
   child.stderr.on('data', check)
   child.stdout.on('data', check)
-  const fail = () => {
+  function fail(problem: string) {
     if (child !== tunnel) return
-    closeTunnel()
-    status = 'Tunnel stopped. Check your connection and cloudflared installation, then retry.'
+    const live = !!remote
+    stopTunnel()
+    if (live) reset('ended', true)
+    status = live
+      ? 'The connection to Cloudflare stopped. Your position and unsent surprises are saved. Connect phones again and share the new links.'
+      : problem
   }
-  child.on('error', fail)
-  child.on('exit', fail)
+  child.on('error', (err: NodeJS.ErrnoException) =>
+    fail(
+      err.code === 'ENOENT'
+        ? 'Cloudflared is not installed. Run tools\\install-tunnel.ps1 once, then connect again.'
+        : 'Could not start cloudflared. Run tools\\install-tunnel.ps1, then connect again.',
+    ),
+  )
+  child.on('exit', () => fail('Cloudflare refused the connection. Check the internet and try again.'))
   setTimeout(() => {
-    if (!remote) fail()
+    if (!remote) fail('Cloudflare did not answer in 45 seconds. Check the internet and try again.')
   }, 45000).unref()
 }
 consoleApp.use((req, res, next) => {
@@ -383,9 +435,12 @@ consoleApp.use((req, res, next) => {
     return res.sendStatus(403)
   next()
 })
+consoleApp.get('/health', (_, res) => res.json({ app: 'usflix' }))
 consoleApp.get('/', (_, res) => res.sendFile('desk.html', { root: 'server' }))
 consoleApp.get('/desk.js', (_, res) => res.sendFile('desk.js', { root: 'server' }))
 consoleApp.get('/art', (_, res) => res.sendFile('UsFlix-Player.png', { root: 'design' }))
+const invitation = (r: Role) =>
+  access[r].session ? 'joined' : Date.now() < access[r].expires ? 'open' : 'expired'
 consoleApp.get('/room', async (_, res: Response) => {
   const base = remote || local
   const link = (r: Role) =>
@@ -398,6 +453,7 @@ consoleApp.get('/room', async (_, res: Response) => {
     guest: link('guest'),
     status,
     running: !!tunnel,
+    invites: { host: invitation('host'), guest: invitation('guest') },
     seats: room.state.seats,
     details: room.state.details,
     gifs: { ready: gifs.ids.length, skipped: gifs.skipped.slice(0, 5) },
@@ -434,11 +490,19 @@ consoleApp.post('/action/:cmd', (req, res) => {
     if (room.state.clock.started) return res.sendStatus(409)
     history.clear()
     publish()
-  } else if (action === 'end') closeTunnel()
-  else if (action === 'guest' || action === 'host') {
+  } else if (action === 'end') endRoom()
+  else if (action === 'quit') {
+    endRoom()
+    setTimeout(() => process.exit(0), 400)
+  } else if (action === 'guest' || action === 'host') {
+    // Nobody has joined with this link, so there is nothing to clear.
+    if (!access[action].session) {
+      access[action] = ticket()
+      return res.sendStatus(204)
+    }
     room.hold('Waiting for a new viewer.')
     history.save(room.state)
-    invalidate(action)
+    invalidate(action, 'replaced')
     clips.clear()
     chat.clear()
     io.emit('notes', [])
@@ -449,20 +513,22 @@ consoleApp.post('/action/:cmd', (req, res) => {
   } else return res.sendStatus(400)
   res.sendStatus(204)
 })
-http.listen(port, '127.0.0.1', () => {
-  consoleApp.listen(admin, '127.0.0.1', () => {
-    console.log('UsFlix dashboard   ' + desk)
-    if (process.platform === 'win32' && process.argv.includes('--open')) {
-      spawn('rundll32.exe', ['url.dll,FileProtocolHandler', desk], {
-        stdio: 'ignore',
-        windowsHide: true,
-      }).on('error', () => console.log('Open the address above in your browser.'))
-    }
+// Without these, Express answers with a stack trace that names folders on this PC.
+for (const site of [app, consoleApp])
+  site.use((err: any, _req: express.Request, res: Response, _next: express.NextFunction) => {
+    if (res.headersSent) return res.destroy()
+    const code = Number(err?.status)
+    res.sendStatus(code >= 400 && code < 500 ? code : 500)
   })
-})
+console.log('UsFlix is running. Dashboard   ' + desk)
+console.log('Keep this window open during the movie. Use Close UsFlix on the dashboard when finished.')
+if (process.argv.includes('--open')) openBrowser(desk)
 process.on('exit', () => {
-  tunnel?.kill()
+  stopTunnel()
   history.save(room.state)
   history.close()
 })
-for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => process.exit(0))
+// Closing the window arrives as SIGHUP, and Ctrl+Break as SIGBREAK.
+const signals: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP']
+if (process.platform === 'win32') signals.push('SIGBREAK')
+for (const signal of signals) process.on(signal, () => process.exit(0))

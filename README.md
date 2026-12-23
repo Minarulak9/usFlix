@@ -4,17 +4,17 @@ A private movie room for two phones, designed for Android Chrome and iPhone Safa
 
 **Returning to development?** [Read the handoff](HANDOFF.md).
 
-**Phase 4 · Surprises.** The waiting room checks both copies, plays a local preview and waits for each viewer to confirm sound. The two phones share the movie clock, playback controls, breaks and a saved position. Text chat, voice notes, floating reactions, personal GIFs and a quiet mode work alongside the movie. The host can prepare secret hearts, letters and photos and time them to the film. Testing on a real iPhone is still pending.
+**Phase 5 · Repeatable movie nights.** The waiting room checks both copies, plays a local preview and waits for each viewer to confirm sound. The two phones share the movie clock, playback controls, breaks and a saved position. Text chat, voice notes, floating reactions, personal GIFs and a quiet mode work alongside the movie. The host can prepare secret hearts, letters and photos and time them to the film. Testing on a real iPhone is still pending.
 
 ## Try a movie night
 
 1. Save an identical movie file on both phones first. For the first test use a short H.264 MP4 with AAC audio. On iPhone, choose a downloaded copy in Files. You can transfer the file separately with any service you prefer.
-2. On Windows, double-click **Start UsFlix.cmd**. Leave the window open. The dashboard opens at [127.0.0.1:4170](http://127.0.0.1:4170). On a fresh clone, read the setup notes below first.
-3. Open **Tonight’s movie** to optionally set a shared title and an external HTTPS download link. **Save details** makes these available to both viewers. Choose **Connect phones** and confirm. Starting the temporary Cloudflare Quick Tunnel clears local preview seats and notes but keeps these details. Wait for **Remote room**.
+2. On Windows, double-click **Start UsFlix.cmd**. Leave the window open. The dashboard opens at [127.0.0.1:4170](http://127.0.0.1:4170). The launcher installs and prepares updates by itself when needed. Starting it twice only opens the dashboard again.
+3. Open **Tonight’s movie** to optionally set a shared title and an external HTTPS download link. **Save details** makes these available to both viewers. Choose **Connect phones** and confirm. Starting the temporary Cloudflare Quick Tunnel clears local preview seats and notes but keeps these details. Wait for **Remote room**. The QR code appears once Cloudflare confirms the connection.
 4. Scan the host QR code with the Android phone and open it in Chrome. Use **Copy guest invite** and send the link privately to the iPhone. Open it directly in Safari. The two links have different permissions.
 5. On each phone tap **Join room**. If necessary, use **Get movie** to download from the external provider and return to the room. Tap **Choose local file**, then **Check picture & sound**. Watch the five-second local preview. Tap **I’m ready** only after confirming picture and sound. Once both are ready, the host can start the three-second countdown.
 6. Tap the microphone to record a voice note. Stop, preview, delete or send it. Incoming notes wait for a tap. If your phone interrupts the soundtrack, pause together before recording.
-7. Choose **End room** on the PC to save progress, stop the tunnel, clear the title, transfer link, messages and temporary clips, and revoke invitations. Close the server window after ending the room.
+7. Choose **End room** on the PC to save progress, stop the tunnel, clear the title, transfer link, messages and temporary clips, and revoke invitations. Choose **Close UsFlix** to do the same and stop the server. Closing the server window also saves your place and stops the tunnel.
 
 ### Watching together
 
@@ -46,7 +46,7 @@ A private movie room for two phones, designed for Android Chrome and iPhone Safa
 
 ### First setup on another PC
 
-Use Node.js 24 LTS with npm. Run the following in PowerShell from the project directory. The launcher can also install the packages and build on first run. Run the build again after pulling new code.
+Use Node.js 24 LTS with npm. Run the following in PowerShell from the project directory. **Start UsFlix.cmd** does the install and build steps for you, on first run and after pulling new code.
 
 ```powershell
 npm.cmd ci
@@ -60,8 +60,11 @@ The optional installer verifies a pinned Cloudflare release in `data/`. You can 
 
 ### Troubleshooting and privacy
 
-- A link is consumed only when someone joins. Unused links expire in one hour. Regenerate an individual link from the dashboard if someone opens the wrong browser or loses their session. This clears messages and voice notes. Treat both links as private.
+- A link is consumed only when someone joins. Unused links expire in one hour. Tapping a used link again works only on the phone that joined with it. Make a new link from the dashboard if someone opens the wrong browser or loses their session. Replacing a link that a phone has joined with clears messages and voice notes. Replacing an unused one clears nothing. Treat both links as private.
 - Progress is stored locally in `data/playback.sqlite` by sampled file fingerprint and byte count. The server writes the position every five seconds while playing and when pausing or ending the room. Use **Tonight’s movie → Clear history** on the PC after ending the room to remove all saved positions.
+- **Joined, offline now** on the dashboard means the phone still has its seat and can return by itself. It does not need a new link.
+- If the PC restarts or the tunnel stops, the address changes. Your position and unsent surprises are saved. Connect phones again and share the new links. Phones say when their room has ended.
+- **Another program is using port 4170** means UsFlix cannot start until that program closes. **Cloudflared is not installed** means running `tools\install-tunnel.ps1` once.
 - Match checks compare file size, duration and a digest of small samples. Movie files stay on the phones. Only metadata, playback commands and the messages, reactions, GIFs and voice clips you share go through the room. The local dashboard is on a separate loopback listener. HTTPS tunnel traffic is not end-to-end encrypted between the viewers.
 - The last 100 messages and 12 voice notes, up to 30 seconds each, live in server memory only. The browser converts them to mono 16 kHz WAV. SQLite is included with Node.js. No separate database server or FFmpeg installation is required.
 - Surprises and their photos are stored on this PC, in `data/playback.sqlite` and `media/surprises/`, until you delete them, or until the room ends after delivery. Photos are resized on your phone, which also removes their location data. Your originals are not changed. **Clear history** removes positions only.
@@ -69,7 +72,7 @@ The optional installer verifies a pinned Cloudflare release in `data/`. You can 
 
 ### Verification
 
-`npm.cmd test` builds the project and tests the timeline, invitation rules, server permissions, chat delivery, GIF checks, and the timing and secrecy of surprises. To run the two-browser tests, install desktop Chrome and point to a local test MP4 with sound lasting at least 40 seconds. Use a small test clip because this test makes a modified copy in memory to exercise the mismatch warning.
+`npm.cmd test` builds the project and tests the timeline, invitation rules, server permissions, chat delivery, GIF checks, and the timing and secrecy of surprises. It also rehearses two complete dates with a restart between them, using a stand-in for Cloudflare so nothing becomes public. To run the two-browser tests, install desktop Chrome and point to a local test MP4 with sound lasting at least 40 seconds. Use a small test clip because this test makes a modified copy in memory to exercise the mismatch warning.
 
 ```powershell
 $env:USFLIX_MOVIE = 'C:\path\to\sample.mp4'
@@ -119,4 +122,4 @@ The [ready screen](design/phase-2/ready.png), [landscape controls](design/phase-
 
 Each phone plays a local copy of the same movie. Transfer the file separately before watching. The room can offer an optional download link. Keep movie files outside the project.
 
-A stable address and a full rehearsal remain on the roadmap.
+A real movie night on both phones comes next. Decide on a stable address after that.

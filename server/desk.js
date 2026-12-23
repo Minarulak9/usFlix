@@ -1,9 +1,12 @@
 const el = (id) => document.getElementById(id)
 let saved = null
+let closed = false,
+  invites = {}
 let previous = '',
   guest = '',
   running = false
 async function refresh() {
+  if (closed) return
   try {
     const r = await fetch('/room')
     if (!r.ok) throw Error()
@@ -21,6 +24,7 @@ async function refresh() {
         : 'No GIFs yet. Add .gif files to media/gifs in the project folder.') +
       (d.gifs.skipped.length ? ' Skipped: ' + d.gifs.skipped.join(', ') + '.' : '')
     running = d.running
+    invites = d.invites
     el('connect').hidden = d.running
     el('mode').textContent = d.remote ? 'REMOTE ROOM' : d.running ? 'CONNECTING' : 'LOCAL PREVIEW'
     el('description').textContent = d.remote
@@ -38,9 +42,7 @@ async function refresh() {
         ? seat.ready
           ? 'Ready'
           : 'Connected'
-        : d[role]
-          ? 'Available'
-          : 'Link used or expired'
+        : { open: 'Link ready', joined: 'Joined, offline now', expired: 'Link expired' }[invites[role]]
     }
     el('host').hidden = !!d.remote || !d.host
     el('host').href = d.host
@@ -55,30 +57,38 @@ async function refresh() {
       el('fallback').hidden = true
     }
   } catch {
-    el('status').textContent = 'Dashboard disconnected. Check the server window.'
+    offline('UsFlix is not running. Start it again to continue.')
   }
 }
+function offline(message) {
+  el('status').textContent = message
+  // Old links would only lead to an error.
+  for (const id of ['host', 'guest', 'qr', 'connect']) el(id).hidden = true
+  for (const role of ['host', 'guest']) el(role + 'State').textContent = ''
+}
 async function action(cmd) {
-  if (
-    cmd === 'connect' &&
-    !confirm(
-      'Start a temporary public Cloudflare tunnel for the invitation-only viewer app? This resets local test seats.',
-    )
-  )
-    return
-  if (
-    cmd !== 'connect' &&
-    !confirm(
-      cmd === 'end'
-        ? 'Disconnect both viewers, stop the tunnel and clear all messages and voice notes?'
-        : 'Revoke this seat, clear messages and voice notes and issue a new link?',
-    )
-  )
-    return
+  const cleared = 'Delivered surprises are erased and unsent ones go back to Saved.'
+  const questions = {
+    connect:
+      'Open a temporary public Cloudflare address for your two invitations? This restarts the room. ' +
+      cleared,
+    end: 'End movie night? Both phones disconnect, and messages and voice notes are cleared. ' + cleared,
+    quit: 'End movie night and close UsFlix? Messages and voice notes are cleared. ' + cleared,
+  }
+  // Replacing a link nobody has used changes nothing else.
+  const question =
+    questions[cmd] ??
+    (invites[cmd] === 'joined'
+      ? 'Disconnect this phone and make a new link? Messages, voice notes and opened surprises are cleared.'
+      : '')
+  if (question && !confirm(question)) return
   try {
     const r = await fetch('/action/' + cmd, { method: 'POST' })
     if (!r.ok) throw Error()
-    await refresh()
+    if (cmd === 'quit') {
+      closed = true
+      offline('UsFlix is closed. You can close this tab.')
+    } else await refresh()
   } catch {
     el('status').textContent = 'Action failed. Check the server window.'
   }
@@ -119,6 +129,7 @@ el('clear').onclick = async () => {
   }
 }
 el('connect').onclick = () => action('connect')
+el('quit').onclick = () => action('quit')
 el('end').onclick = () => action('end')
 el('resetHost').onclick = () => action('host')
 el('resetGuest').onclick = () => action('guest')

@@ -346,7 +346,9 @@ export function Cinema({ role }: { role: Role }) {
     v.load()
   }
   const status = !online
-    ? 'Reconnecting'
+    ? error
+      ? 'Disconnected'
+      : 'Reconnecting'
     : different
       ? 'Different files'
       : !them?.online

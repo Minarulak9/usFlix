@@ -65,3 +65,5 @@ export type Plan = Pick<Surprise, 'id' | 'kind' | 'text' | 'photo' | 'at'> & {
 }
 // What the guest receives at the reveal. Every send has its own ID, so "send again" works.
 export type Gift = { id: string; kind: Kind; text: string; photo?: string; time: number }
+// Why a phone lost its seat. Moved means the room was reopened at a public address.
+export type Closing = 'ended' | 'replaced' | 'moved'

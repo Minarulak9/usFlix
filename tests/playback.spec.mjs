@@ -16,7 +16,7 @@ test('two browsers check, play, interrupt, reconnect and resume a local movie', 
   }
   const pc = await browser.newPage()
   await pc.goto(desk)
-  await expect(pc.locator('#hostState')).toHaveText('Available')
+  await expect(pc.locator('#hostState')).toHaveText('Link ready')
   await pc.locator('summary').click()
   await pc.locator('#title').fill('After Sundown')
   await pc.locator('#download').fill('https://example.org/movie')

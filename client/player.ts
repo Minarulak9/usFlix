@@ -7,6 +7,7 @@ import {
   type Note,
   type Movie,
   type Command,
+  type Closing,
 } from '../shared/room'
 
 export async function inspect(file: File, duration: number): Promise<Movie> {
@@ -41,6 +42,10 @@ export class Player {
   private attempt = 0
   private previewTimer?: number
   private retryConnection?: number
+  private closing: Closing = 'replaced'
+  private lostAt = 0
+  private warned = false
+  private asking = false
   now = () => performance.timeOrigin + performance.now() + this.offset
   constructor(
     public video: HTMLVideoElement,
@@ -71,6 +76,9 @@ export class Player {
       clearTimeout(this.dropping)
       clearTimeout(this.retryConnection)
       this.connected = true
+      this.lostAt = 0
+      if (this.warned) this.notify('')
+      this.warned = false
       this.online(true)
       this.samples = []
       ping()
@@ -84,15 +92,22 @@ export class Player {
       this.connected = false
       this.state = undefined
       this.online(false)
+      this.lostAt = Date.now()
       clearTimeout(this.start)
       this.dropping = window.setTimeout(() => this.freeze(), 3000)
       if (reason === 'io server disconnect') {
         this.freeze()
         this.notes([])
-        this.notify('This invitation was closed. Ask for a new link.')
+        this.notify(
+          this.closing === 'ended'
+            ? 'Movie night has ended. Ask for a new link next time. Your movie is still on this phone.'
+            : 'This invitation was replaced. Ask for a new link.',
+        )
       }
     })
+    s.on('closed', (reason: Closing) => (this.closing = reason))
     s.on('connect_error', (err) => {
+      void this.checkRoom()
       if (!s.active) {
         this.notify(err.message + ' Close the other tab if it is still open.')
         clearTimeout(this.retryConnection)
@@ -114,6 +129,28 @@ export class Player {
     document.addEventListener('visibilitychange', this.visibility)
     this.timers.push(window.setInterval(ping, 8000), window.setInterval(this.correct, 750))
     s.connect()
+  }
+  // A restarted server no longer knows this seat, so retrying would never succeed.
+  private async checkRoom() {
+    if (this.asking) return
+    this.asking = true
+    try {
+      const r = await fetch('/api/me', { signal: AbortSignal.timeout(5000) })
+      // Cloudflare answers for a closed tunnel with an error page of its own.
+      if (!r.ok) throw Error()
+      if ((await r.json()).role === null) {
+        clearTimeout(this.retryConnection)
+        this.socket.disconnect()
+        this.freeze()
+        this.notify('This room has ended. Ask for a new link.')
+      }
+    } catch {
+      if (this.lostAt && Date.now() - this.lostAt > 20000 && !this.warned && !this.connected) {
+        this.warned = true
+        this.notify('Still trying to reach the room. If this lasts, ask for a new link.')
+      }
+    }
+    this.asking = false
   }
   private freeze() {
     this.attempt++

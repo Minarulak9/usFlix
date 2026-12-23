@@ -2,6 +2,8 @@
 
 A private movie room for two phones, designed for Android Chrome and iPhone Safari.
 
+**Just want to watch?** [Read the easy guide](GUIDE.md).
+
 **Returning to development?** [Read the handoff](HANDOFF.md).
 
 **Phase 5 · Repeatable movie nights.** The waiting room checks both copies, plays a local preview and waits for each viewer to confirm sound. The two phones share the movie clock, playback controls, breaks and a saved position. Text chat, voice notes, floating reactions, personal GIFs and a quiet mode work alongside the movie. The host can prepare secret hearts, letters and photos and time them to the film. Testing on a real iPhone is still pending.

@@ -171,6 +171,44 @@
           font-size: 12px;
         }
       }
+      details {
+        margin: 18px 0 26px;
+        padding: 18px 24px;
+        border: 1px solid #362f3e;
+        border-radius: 18px;
+        background: #18151e;
+      }
+      summary {
+        font-weight: 650;
+        cursor: pointer;
+      }
+      form {
+        display: grid;
+        grid-template-columns: 2fr 3fr auto;
+        align-items: end;
+        gap: 14px;
+        margin: 12px auto;
+      }
+      form input {
+        display: block;
+        box-sizing: border-box;
+        margin-top: 5px;
+        font: inherit;
+        border: 1px solid #4d414f;
+        border-radius: 10px;
+      }
+      form label {
+        font-size: 14px;
+        color: #e6dce9;
+      }
+      #movieStatus {
+        color: #ffb6c7;
+      }
+      @media (max-width: 700px) {
+        form {
+          grid-template-columns: 1fr;
+        }
+      }
     </style>
   </head>
   <body>
@@ -193,6 +231,30 @@
         <button id="connect" class="main">Connect phones</button>
       </div>
       <p id="status" role="status"></p>
+      <details hidden id="setup">
+        <summary>Tonight’s movie · Optional setup</summary>
+        <form id="details">
+          <label>Display title<input id="title" maxlength="100" placeholder="Movie name" /></label>
+          <label
+            >External download link<input
+              type="url"
+              id="download"
+              maxlength="2048"
+              placeholder="https://…"
+              pattern="https://.*"
+          /></label>
+          <button class="main">Save details</button>
+        </form>
+        <small
+          >Both phones can see these details until you end this room. The transfer provider handles
+          downloads.</small
+        >
+        <p id="movieStatus" role="status"></p>
+        <div class="row">
+          <small>Playback positions stay on this PC. End the room before clearing them.</small
+          ><button class="new" id="clear">Clear history</button>
+        </div>
+      </details>
       <section>
         <article>
           <div class="row">
@@ -220,8 +282,8 @@
           </div>
           <input id="fallback" aria-label="Guest invite" readonly hidden />
           <p>
-            Save the same movie on both phones first. Each viewer chooses their own copy and enables
-            playback. You start the countdown.
+            Save the same movie on both phones. Each viewer selects a copy and checks picture and sound.
+            You start the countdown.
           </p>
           <small>Invitations are single-use and expire after one hour. Share only the guest link.</small>
         </article>

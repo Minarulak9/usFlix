@@ -7,7 +7,7 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "build": "tsc && vite build client --outDir ../dist/web --emptyOutDir",
+    "build": "tsc && vite build client --outDir ../dist/site --emptyOutDir",
     "start": "node dist/server/main.js",
     "test": "npm run build && node --test tests/*.test.mjs",
     "test:phones": "npm run build && playwright test"

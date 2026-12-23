@@ -1,0 +1,429 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  Play,
+  FileVideo,
+  DownloadSimple,
+  Check,
+  Microphone,
+  SpeakerHigh,
+  ArrowsOut,
+  ArrowCounterClockwise,
+  Stop,
+  FilmStrip,
+} from '@phosphor-icons/react'
+import { matches, ready, other, type Role, type Note, type State } from '../shared/room'
+import { Player, inspect } from './player'
+import { Voice } from './Voice'
+import { Controls, time, SeatRow, useWakeLock } from './Screen'
+
+export function Brand() {
+  return (
+    <div className="brand row">
+      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+        <path d="M16 28 4 16C-4 6 9 -1 16 7 23 -1 36 6 28 16Z" />
+        <path d="M14 11 21 15 14 19Z" strokeLinejoin="round" strokeWidth="1.8" />
+      </svg>
+      UsFlix
+    </div>
+  )
+}
+export function Cinema({ role }: { role: Role }) {
+  const video = useRef<HTMLVideoElement>(null),
+    controller = useRef<Player | null>(null),
+    input = useRef<HTMLInputElement>(null)
+  const [state, setState] = useState<State>(),
+    [name, title] = useState(''),
+    [error, notify] = useState('')
+  const [online, setOnline] = useState(false),
+    [notes, setNotes] = useState<Note[]>([])
+  const [open, voice] = useState(false),
+    [seen, mark] = useState(''),
+    [full, expand] = useState(false)
+  const [elapsed, tick] = useState(0),
+    [countdown, count] = useState(0),
+    [checking, check] = useState(false)
+  const [visible, show] = useState(true),
+    [locked, lock] = useState(false),
+    [muted, mute] = useState(false)
+  const [preview, previewMode] = useState<'off' | 'starting' | 'playing' | 'checked'>('off')
+  const [rtt, latency] = useState<number>(),
+    [resolution, quality] = useState(0)
+  const url = useRef(''),
+    hide = useRef<number>(0),
+    timeout = useRef<number>(0)
+  const c = state?.clock,
+    me = state?.seats[role],
+    them = state?.seats[other(role)]
+  const loaded = !!name && !!controller.current?.movie && !!me?.file && !checking && !me.reselect
+  const different = !!(state && loaded && them?.file && !them.reselect && !matches(state))
+  const together = online && !!state && ready(state)
+  const playing = !!c?.playing,
+    started = !!c?.started
+  const unread = notes.filter((n) => n.role !== role).at(-1)?.id || ''
+  const duration = me?.file?.duration || 0
+  const p = () => controller.current!
+  const active = !!(loaded && started && me?.ready && !different)
+  const wide = active && full
+  const testing = preview === 'playing' || preview === 'starting'
+  const titleText = state?.details.title || name || 'Choose a movie'
+  useWakeLock(playing && active && online)
+  function reveal() {
+    show(true)
+    clearTimeout(hide.current)
+    if (playing)
+      hide.current = window.setTimeout(() => show(false), 3600 + Math.max(0, (c?.at || 0) - p().now()))
+  }
+  useEffect(() => {
+    const v = video.current!
+    const player = (controller.current = new Player(
+      v,
+      role,
+      setState,
+      notify,
+      setOnline,
+      setNotes,
+      latency,
+      previewMode,
+    ))
+    return () => {
+      player.close()
+      URL.revokeObjectURL(url.current)
+      clearTimeout(hide.current)
+      clearTimeout(timeout.current)
+    }
+  }, [])
+  useEffect(() => {
+    reveal()
+    if (!c?.playing) {
+      count(0)
+      return
+    }
+    const update = () => {
+      const n = Math.ceil((c.at - p().now()) / 1000)
+      count(n > 0 && n <= 3 ? n : 0)
+      if (n <= 0) clearInterval(timer)
+    }
+    const timer = setInterval(update, 100)
+    update()
+    return () => clearInterval(timer)
+  }, [c?.rev, online])
+  useEffect(() => {
+    if (!active) {
+      lock(false)
+      expand(false)
+      return
+    }
+    const media = window.matchMedia('(orientation: landscape) and (max-height: 620px)')
+    function orient() {
+      if (media.matches) expand(true)
+    }
+    orient()
+    media.addEventListener('change', orient)
+    return () => media.removeEventListener('change', orient)
+  }, [active])
+  useEffect(() => {
+    if (open) mark(unread)
+  }, [open, unread])
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (open || !wide || e.key !== 'Escape') return
+      if (locked) lock(false)
+      else expand(false)
+    }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  }, [open, wide, locked])
+  function choose(f: File) {
+    p().reset()
+    expand(false)
+    notify('')
+    check(true)
+    quality(0)
+    mute(false)
+    p().socket.emit('checking', true)
+    title(f.name.replace(/\.[^.]+$/, ''))
+    const v = video.current!
+    URL.revokeObjectURL(url.current)
+    const src = (url.current = URL.createObjectURL(f))
+    function fail() {
+      if (url.current !== src) return
+      clearTimeout(timeout.current)
+      p().reset()
+      check(false)
+      notify(
+        'Could not play this file. Open the room in Safari or Chrome, then select a fully downloaded H.264 MP4 with AAC audio. You can try another file below.',
+      )
+      URL.revokeObjectURL(src)
+      url.current = ''
+    }
+    clearTimeout(timeout.current)
+    timeout.current = window.setTimeout(fail, 20000)
+    v.onloadedmetadata = async () => {
+      try {
+        const info = await inspect(f, v.duration)
+        if (url.current !== src) return
+        clearTimeout(timeout.current)
+        quality(v.videoHeight)
+        p().movie = info
+        if (p().connected) p().socket.emit('file', info)
+        check(false)
+      } catch {
+        fail()
+      }
+    }
+    v.onerror = fail
+    v.src = src
+    v.load()
+  }
+  const status = !online
+    ? 'Reconnecting'
+    : different
+      ? 'Different files'
+      : !them?.online
+        ? them?.file
+          ? 'Partner offline'
+          : 'Room open'
+        : together
+          ? playing
+            ? 'Playing together'
+            : 'Both ready'
+          : 'Both here'
+  const hint =
+    error ||
+    (!online
+      ? 'Reconnecting to your room…'
+      : different
+        ? 'Your copies differ. Choose the same file on both phones.'
+        : them?.file && !them.online
+          ? 'Partner disconnected. Waiting for them to return.'
+          : state?.reason || '')
+  const pick = () => input.current?.click()
+  const resume = (!started && together && state?.resume) || 0
+  const download = state?.details.download
+  const longLatency = (rtt ?? 0) > 500
+  const soundCheck = loaded && !me?.ready && !different
+  const mode = active || testing
+  const disabled = !online || checking
+  return (
+    <main className={wide ? 'wide' : ''}>
+      <section className={'card room ' + (mode ? 'selected' : '')}>
+        <input
+          ref={input}
+          hidden
+          type="file"
+          accept="video/*,.mkv,.mov,.mp4"
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            if (f) choose(f)
+            e.target.value = ''
+          }}
+        />
+        <div
+          className={
+            'frame ' +
+            (mode ? '' : 'art') +
+            ' ' +
+            (active && playing && !visible && !hint && !open && online ? 'clean' : '')
+          }
+        >
+          <video
+            playsInline
+            ref={video}
+            preload="auto"
+            hidden={!name}
+            className={mode ? '' : 'standby'}
+            onTimeUpdate={(e) => tick(e.currentTarget.currentTime)}
+            onClick={() => {
+              if (visible && playing && !locked) show(false)
+              else reveal()
+            }}
+          />
+          <header className="row justify-between">
+            <Brand />
+            <div className="row">
+              {wide && (
+                <div className="pair">
+                  <div className="avatar guest" />
+                  <div className="avatar host" />
+                </div>
+              )}
+              <span
+                aria-live="polite"
+                className={
+                  'badge ' +
+                  (online && !different && !longLatency && (!them?.file || them.online) ? 'good' : '')
+                }
+              >
+                <i />
+                {status}
+              </span>
+            </div>
+          </header>
+          {countdown > 0 && active && (
+            <div className="counter" key={countdown}>
+              {countdown}
+            </div>
+          )}
+          {wide && hint && <div className="notice">{hint}</div>}
+          {preview === 'playing' && (
+            <button className="stopPreview" onClick={() => p().finishPreview()}>
+              <Stop weight="fill" />
+              Stop preview
+            </button>
+          )}
+          {active && (
+            <Controls
+              playing={playing}
+              online={online}
+              together={together}
+              elapsed={elapsed}
+              duration={duration}
+              full={wide}
+              setFull={expand}
+              locked={wide && locked}
+              setLock={lock}
+              muted={muted}
+              mute={() => {
+                video.current!.muted = !muted
+                mute(!muted)
+              }}
+              command={(action, pos) => {
+                p().command(action, pos)
+                reveal()
+              }}
+              unread={unread !== seen}
+              voice={() => voice(true)}
+              reveal={reveal}
+            />
+          )}
+        </div>
+        <div className="content">
+          <small>{testing ? 'SOUND CHECK' : active ? 'NOW PLAYING' : 'TONIGHT’S MOVIE'}</small>
+          <h1>{titleText}</h1>
+          {loaded ? (
+            <p className="meta row">
+              <FilmStrip /> {time(duration)}
+              {resolution > 0 ? '  ·  ' + resolution + 'p' : ''} <span>On this phone</span>
+            </p>
+          ) : (
+            <p className="sub">
+              {checking
+                ? 'Checking your local copy…'
+                : 'Choose the same downloaded file on both phones. Your movie stays on your device.'}
+            </p>
+          )}
+          {loaded && state?.details.title && <p className="filename">{name}</p>}
+          <div className="seats" aria-live="polite">
+            <SeatRow seat={me} role={role} you />
+            <SeatRow seat={them} role={other(role)} you={false} />
+          </div>
+          {hint && <p role="status">{hint}</p>}
+          {!loaded || different ? (
+            <>
+              <button className="main" disabled={disabled} onClick={pick}>
+                <FileVideo />
+                {checking ? 'Checking file…' : different ? 'Choose another file' : 'Choose local file'}
+              </button>
+              {download && (
+                <a className="get" href={download} target="_blank" rel="noopener noreferrer">
+                  <DownloadSimple />
+                  Get movie · {new URL(download).hostname}
+                </a>
+              )}
+            </>
+          ) : soundCheck ? (
+            preview === 'starting' ? (
+              <button className="main" disabled>
+                Starting preview…
+              </button>
+            ) : preview === 'off' ? (
+              <button className="main" disabled={!online} onClick={() => p().testSound()}>
+                <SpeakerHigh />
+                Check picture &amp; sound
+              </button>
+            ) : (
+              <>
+                <p className="cue">Can you see and hear the preview?</p>
+                <button className="main" disabled={!online} onClick={() => p().confirm()}>
+                  <Check weight="bold" />
+                  I’m ready
+                </button>
+                {!testing && (
+                  <button className="again" onClick={() => p().testSound()}>
+                    <ArrowCounterClockwise />
+                    Replay preview
+                  </button>
+                )}
+              </>
+            )
+          ) : !started ? (
+            <>
+              <button
+                className="main"
+                disabled={!together || role !== 'host'}
+                onClick={() => p().command(resume ? 'resume' : 'play')}
+              >
+                <Play weight="fill" />
+                {!together
+                  ? 'Waiting for partner'
+                  : role === 'host'
+                    ? resume
+                      ? 'Continue together · ' + time(resume)
+                      : 'Start together'
+                    : 'Waiting for host'}
+              </button>
+              {!!resume &&
+                (role === 'host' ? (
+                  <button className="again" onClick={() => p().command('play')}>
+                    <ArrowCounterClockwise />
+                    Start from beginning
+                  </button>
+                ) : (
+                  <p className="cue">Last watched together at {time(resume)}</p>
+                ))}
+            </>
+          ) : (
+            <button
+              className="main"
+              onClick={() => {
+                expand(true)
+                reveal()
+              }}
+            >
+              <ArrowsOut />
+              Cinema view
+            </button>
+          )}
+          <footer className="row justify-between">
+            {loaded && (
+              <button onClick={pick} disabled={playing || checking || testing}>
+                <FileVideo />
+                Change file
+              </button>
+            )}
+            <button onClick={() => voice(true)} disabled={!online || testing}>
+              <Microphone />
+              {unread !== seen ? 'New voice note' : 'Voice notes'}
+            </button>
+          </footer>
+          {online && rtt !== undefined && (
+            <div className={'latency ' + (longLatency ? 'slow' : '')}>
+              <i />
+              {longLatency ? 'Slow connection' : 'Connected'} · {rtt} ms to room
+            </div>
+          )}
+        </div>
+        {open && (
+          <Voice
+            role={role}
+            notes={notes}
+            close={() => {
+              voice(false)
+              reveal()
+            }}
+          />
+        )}
+      </section>
+    </main>
+  )
+}

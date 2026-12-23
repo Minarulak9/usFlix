@@ -6,7 +6,7 @@ if not exist "node_modules\.bin\vite.cmd" (
   call npm.cmd ci --no-audit --no-fund
   if errorlevel 1 goto fail
 )
-if not exist "dist\web\index.html" (
+if not exist "dist\site\index.html" (
   call npm.cmd run build
   if errorlevel 1 goto fail
 )

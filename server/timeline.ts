@@ -14,6 +14,8 @@ export class Room {
     seats: { host: empty(), guest: empty() },
     clock: { rev: 0, at: 0, pos: 0, playing: false, started: false },
     reason: '',
+    resume: 0,
+    details: { title: '', download: '' },
   }
   duration() {
     return Math.min(
@@ -43,10 +45,17 @@ export class Room {
     )
       return false
     const seat = this.state.seats[role]
-    if (seat.file?.sample !== file?.sample || seat.file?.bytes !== file?.bytes) {
+    seat.checking = false
+    seat.reselect = false
+    if (
+      seat.file?.sample !== file?.sample ||
+      seat.file?.bytes !== file?.bytes ||
+      seat.file?.duration !== file?.duration
+    ) {
       this.hold('')
+      this.state.resume = 0
       Object.assign(this.state.clock, { started: false, pos: 0 })
-      seat.file = file
+      seat.file = file && { bytes: file.bytes, sample: file.sample, duration: file.duration }
       seat.ready = false
     }
     return true
@@ -54,13 +63,19 @@ export class Room {
   command(role: Role, cmd: Command, now = Date.now()) {
     const c = this.state.clock
     if (!cmd || cmd.rev !== c.rev) return false
-    if (cmd.action === 'pause') {
-      this.hold('', now)
+    if (cmd.action === 'pause' || cmd.action === 'break') {
+      if (!c.started) return false
+      this.hold(cmd.action === 'break' ? 'Taking a break. Play when you’re both back.' : '', now)
       return true
     }
     if (!ready(this.state)) return false
-    if (cmd.action === 'play' && !c.playing) {
+    if ((cmd.action === 'play' || cmd.action === 'resume') && !c.playing) {
       if (!c.started && role !== 'host') return false
+      if (cmd.action === 'resume') {
+        if (c.started || !this.state.resume) return false
+        c.pos = this.state.resume
+      }
+      this.state.resume = 0
       if (c.pos >= this.duration() - 0.05) c.pos = 0
       c.at = now + (c.started ? 350 : 3000)
       c.started = true

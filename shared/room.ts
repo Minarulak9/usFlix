@@ -1,10 +1,27 @@
 export const roles = ['host', 'guest'] as const
 export type Role = (typeof roles)[number]
 export type Movie = { bytes: number; duration: number; sample: string }
-export type Seat = { online: boolean; file: Movie | null; ready: boolean }
+export type Seat = {
+  online: boolean
+  file: Movie | null
+  ready: boolean
+  checking?: boolean
+  reselect?: boolean
+}
+export type Details = { title: string; download: string }
 export type Timeline = { rev: number; playing: boolean; at: number; pos: number; started: boolean }
-export type State = { seats: Record<Role, Seat>; clock: Timeline; reason: string }
-export type Command = { rev: number; action: 'play' | 'pause' | 'seek'; pos?: number }
+export type State = {
+  seats: Record<Role, Seat>
+  clock: Timeline
+  reason: string
+  resume: number
+  details: Details
+}
+export type Command = {
+  rev: number
+  action: 'play' | 'pause' | 'seek' | 'resume' | 'break'
+  pos?: number
+}
 export type Note = { id: string; role: Role; time: number }
 export const other = (role: Role): Role => (role === 'host' ? 'guest' : 'host')
 export const position = (c: Timeline, now: number) =>

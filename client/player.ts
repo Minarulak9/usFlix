@@ -39,6 +39,8 @@ export class Player {
   private stalling?: number
   private late = 0
   private attempt = 0
+  private previewTimer?: number
+  private retryConnection?: number
   now = () => performance.timeOrigin + performance.now() + this.offset
   constructor(
     public video: HTMLVideoElement,
@@ -47,6 +49,8 @@ export class Player {
     public notify: (s: string) => void,
     public online: (b: boolean) => void,
     public notes: (n: Note[]) => void,
+    public latency: (ms: number) => void,
+    public preview: (value: 'off' | 'starting' | 'playing' | 'checked') => void,
   ) {
     const s = this.socket
     s.auth = (done) => done({ loaded: this.movie?.sample })
@@ -58,11 +62,14 @@ export class Player {
         const end = performance.now()
         this.samples.push({ rtt: end - start, offset: t - performance.timeOrigin - (start + end) / 2 })
         this.samples = this.samples.slice(-8)
+        this.latency(Math.round(end - start))
         this.offset = this.samples.reduce((a, b) => (a.rtt < b.rtt ? a : b)).offset
+        if (this.samples.length === 1 && this.state?.clock.playing) this.apply()
       })
     }
     s.on('connect', () => {
       clearTimeout(this.dropping)
+      clearTimeout(this.retryConnection)
       this.connected = true
       this.online(true)
       this.samples = []
@@ -86,7 +93,13 @@ export class Player {
       }
     })
     s.on('connect_error', (err) => {
-      if (!s.active) this.notify(err.message + ' Close the other tab and refresh.')
+      if (!s.active) {
+        this.notify(err.message + ' Close the other tab if it is still open.')
+        clearTimeout(this.retryConnection)
+        this.retryConnection = window.setTimeout(() => {
+          if (!s.active) s.connect()
+        }, 3500)
+      }
     })
     s.on('notes', this.notes)
     s.on('state', (state: State) => {
@@ -130,37 +143,59 @@ export class Player {
   }
   command(action: Command['action'], pos?: number) {
     if (!this.connected || !this.state) return
-    this.socket.volatile.emit('command', { action, pos, rev: this.state.clock.rev })
+    this.socket.emit('command', { action, pos, rev: this.state.clock.rev })
   }
   private blocked() {
+    clearTimeout(this.previewTimer)
+    this.preview('off')
     this.unlocked = false
     this.freeze()
-    this.notify('Playback was interrupted. Tap Enable playback to continue.')
+    this.notify('Playback paused. Check the picture and sound to continue.')
     if (this.connected) this.socket.emit('ready', false)
   }
   reset() {
+    clearTimeout(this.previewTimer)
+    this.preview('off')
     this.unlocked = false
     this.movie = undefined
     this.freeze()
     clearTimeout(this.start)
-    if (this.connected && this.state?.seats[this.role].file) this.socket.emit('ready', false)
+    if (this.connected) this.socket.emit('checking', false)
   }
   // This call must begin directly inside a tap handler on iOS.
-  async enable() {
+  async testSound() {
     const file = this.movie
     if (!file) return
+    clearTimeout(this.previewTimer)
+    this.notify('')
+    const attempt = ++this.attempt
+    this.preview('starting')
+    this.previewTimer = window.setTimeout(() => this.blocked(), 10000)
     try {
       this.video.muted = false
+      this.video.currentTime = Math.min(file.duration * 0.1, 30)
       await this.video.play()
-      if (file !== this.movie) return
-      this.video.pause()
-      this.video.currentTime = this.state?.clock.pos || 0
-      this.unlocked = true
-      this.notify('')
-      if (this.connected) this.socket.emit('ready', true)
+      if (file !== this.movie || this.unlocked || attempt !== this.attempt) return
+      clearTimeout(this.previewTimer)
+      this.preview('playing')
+      this.previewTimer = window.setTimeout(() => this.finishPreview(), 5000)
     } catch {
-      if (file === this.movie) this.blocked()
+      if (file === this.movie && !this.unlocked && attempt === this.attempt) this.blocked()
     }
+  }
+  finishPreview() {
+    this.attempt++
+    clearTimeout(this.previewTimer)
+    this.video.pause()
+    this.video.currentTime = this.state?.clock.pos || 0
+    this.preview('checked')
+  }
+  confirm() {
+    if (!this.connected || !this.movie) return
+    this.finishPreview()
+    this.unlocked = true
+    this.notify('')
+    this.socket.emit('ready', true)
   }
   private apply() {
     clearTimeout(this.start)
@@ -185,8 +220,10 @@ export class Player {
         })
     }
     const delay = c.at - this.now()
-    if (delay > 0) this.start = window.setTimeout(run, delay)
-    else run()
+    if (delay > 0) {
+      if (v.paused && Math.abs(c.pos - v.currentTime) > 0.06) v.currentTime = c.pos
+      this.start = window.setTimeout(run, delay)
+    } else run()
   }
   private correct = () => {
     const c = this.state?.clock,
@@ -221,6 +258,8 @@ export class Player {
     clearTimeout(this.start)
     clearTimeout(this.dropping)
     clearTimeout(this.stalling)
+    clearTimeout(this.previewTimer)
+    clearTimeout(this.retryConnection)
     this.video.removeEventListener('pause', this.onPause)
     this.video.removeEventListener('waiting', this.onWait)
     this.video.removeEventListener('playing', this.playing)

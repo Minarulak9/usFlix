@@ -10,13 +10,22 @@ test(
   { timeout: 12000 },
   async (t) => {
     const child = spawn(process.execPath, ['dist/server/main.js'], {
-      env: { ...process.env, DESK_PORT: '4220', ROOM_PORT: '4221' },
+      env: { ...process.env, DESK_PORT: '4220', ROOM_PORT: '4221', USFLIX_DB: ':memory:' },
       windowsHide: true,
     })
     t.after(() => child.kill())
     await once(child.stdout, 'data')
     const links = async () => (await fetch(desk + '/room')).json()
     const { host, guest } = await links()
+    const details = (download) =>
+      fetch(desk + '/details', {
+        method: 'POST',
+        headers: { origin: desk, 'content-type': 'application/json' },
+        body: JSON.stringify({ title: 'Our movie', download }),
+      })
+    assert.equal((await details('http://example.org')).status, 400)
+    assert.equal((await details('https://example.org/movie')).status, 204)
+    assert.equal((await links()).details.title, 'Our movie')
     assert.notEqual(host, guest)
     assert.equal((await fetch(room + '/room')).status, 404)
     assert.equal((await fetch(room + '/data/cloudflared.exe')).status, 404)
@@ -66,6 +75,7 @@ test(
     assert.equal((await join(guest)).status, 403)
     assert.equal((await join((await links()).guest)).status, 200)
     await action('end')
+    assert.equal((await links()).details.download, '')
     assert.equal((await (await fetch(room + '/api/me', { headers: { cookie } })).json()).role, null)
   },
 )

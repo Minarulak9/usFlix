@@ -1,4 +1,5 @@
 const el = (id) => document.getElementById(id)
+let saved = null
 let previous = '',
   guest = '',
   running = false
@@ -7,6 +8,12 @@ async function refresh() {
     const r = await fetch('/room')
     if (!r.ok) throw Error()
     const d = await r.json()
+    if (d.details && saved !== JSON.stringify(d.details)) {
+      el('setup').hidden = false
+      saved = JSON.stringify(d.details)
+      el('title').value = d.details.title
+      el('download').value = d.details.download
+    }
     el('status').textContent = d.status
     running = d.running
     el('connect').hidden = d.running
@@ -80,6 +87,30 @@ el('guest').onclick = async () => {
     el('fallback').hidden = false
     el('fallback').value = guest
     el('fallback').select()
+  }
+}
+el('details').onsubmit = async (event) => {
+  event.preventDefault()
+  try {
+    const result = await fetch('/details', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: el('title').value, download: el('download').value }),
+    })
+    el('movieStatus').textContent = result.ok
+      ? 'Saved for both viewers.'
+      : 'Check the title and use an HTTPS link without embedded credentials.'
+  } catch {
+    el('movieStatus').textContent = 'Could not reach the dashboard.'
+  }
+}
+el('clear').onclick = async () => {
+  if (!confirm('Permanently remove all saved playback positions?')) return
+  try {
+    const r = await fetch('/action/clear', { method: 'POST' })
+    el('movieStatus').textContent = r.ok ? 'Saved positions cleared.' : 'End the active room first.'
+  } catch {
+    el('movieStatus').textContent = 'Could not reach the dashboard.'
   }
 }
 el('connect').onclick = () => action('connect')

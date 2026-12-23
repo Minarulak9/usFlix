@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs'
 import QRCode from 'qrcode'
 import { Server, type Socket } from 'socket.io'
 import { Room } from './timeline.js'
+import { History } from './history.js'
 import { roles, ready, position, type Role, type Note } from '../shared/room.js'
 
 const port = Number(process.env.ROOM_PORT || 4171),
@@ -20,6 +21,7 @@ const ticket = () => ({
   socket: null as Socket | null,
 })
 const access = { host: ticket(), guest: ticket() }
+const history = new History(process.env.USFLIX_DB)
 let room = new Room(),
   remote = '',
   tunnel: ChildProcess | undefined,
@@ -65,7 +67,15 @@ const io = new Server(http, {
   pingTimeout: 5000,
   allowRequest: (req, cb) => cb(null, allowed(req) && !!who(req)),
 })
-const publish = () => io.emit('state', room.state)
+function publish() {
+  const state = room.state
+  if (!state.clock.started) state.resume = history.read(state)
+  else if (!state.clock.playing) history.save(state)
+  io.emit('state', state)
+}
+setInterval(() => {
+  if (room.state.clock.playing) history.save(room.state)
+}, 5000).unref()
 app.post('/api/join', express.json({ limit: 512 }), (req, res) => {
   const role = roles.find(
     (r) => access[r].invite && access[r].invite === req.body?.invite && access[r].expires > Date.now(),
@@ -118,7 +128,7 @@ app.post(
     res.json(meta)
   },
 )
-app.use(express.static('dist/web'))
+app.use(express.static('dist/site'))
 io.use((s, next) => {
   const role = who(s.request)
   if (!role || access[role].socket?.connected)
@@ -134,6 +144,8 @@ io.on('connection', (s) => {
   // until the viewer selects the same movie or replaces it.
   if (seat.file && s.handshake.auth?.loaded !== seat.file.sample) {
     seat.ready = false
+    seat.reselect = true
+    seat.checking = false
     room.hold('Choose the same movie again to resume.')
   }
   seat.online = true
@@ -151,19 +163,30 @@ io.on('connection', (s) => {
   s.on('time', (ack) => {
     if (typeof ack === 'function') ack(Date.now())
   })
+  s.on('checking', (checking) => {
+    if (typeof checking !== 'boolean') return
+    seat.checking = checking
+    seat.ready = false
+    seat.reselect = !!seat.file
+    if (room.state.clock.playing) room.hold('Waiting for a file.')
+    publish()
+  })
   s.on('file', (file) => {
+    history.save(room.state)
     if (room.setFile(role, file)) publish()
   })
   s.on('ready', (value) => {
-    if (typeof value !== 'boolean' || !seat.file) return
+    if (typeof value !== 'boolean' || !seat.file || seat.checking || seat.reselect) return
     seat.ready = value
     if (!value) room.hold('Check playback on both phones.')
     else if (ready(room.state)) room.state.reason = ''
     publish()
   })
   s.on('command', (cmd) => {
-    if (room.command(role, cmd)) publish()
-    else s.emit('state', room.state)
+    if (room.command(role, cmd)) {
+      if (room.state.clock.playing) history.save(room.state)
+      publish()
+    } else s.emit('state', room.state)
   })
   s.on('disconnect', () => {
     if (access[role].socket !== s) return
@@ -194,9 +217,12 @@ function invalidate(r: Role) {
   old.socket?.disconnect(true)
   room.state.seats[r] = { online: false, ready: false, file: null }
 }
-function reset() {
+function reset(keepDetails = false) {
+  history.save(room.state)
+  const info = room.state.details
   for (const r of roles) invalidate(r)
   room = new Room()
+  if (keepDetails) room.state.details = info
   clips.clear()
 }
 function closeTunnel() {
@@ -220,7 +246,7 @@ function startTunnel() {
     line = (line + chunk.toString()).slice(-4096)
     const link = line.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com\b/i)?.[0]
     if (link) {
-      reset()
+      reset(true)
       remote = link
       status = ''
     }
@@ -258,15 +284,44 @@ consoleApp.get('/room', async (_, res: Response) => {
     status,
     running: !!tunnel,
     seats: room.state.seats,
+    details: room.state.details,
     qr: host && remote ? await QRCode.toDataURL(host, { margin: 2, width: 232 }) : '',
   })
+})
+consoleApp.post('/details', express.json({ limit: 4096 }), (req, res) => {
+  const { title, download } = req.body ?? {}
+  if (
+    typeof title !== 'string' ||
+    title.length > 100 ||
+    typeof download !== 'string' ||
+    download.length > 2048
+  )
+    return res.sendStatus(400)
+  let safe = ''
+  if (download.trim()) {
+    try {
+      const url = new URL(download.trim())
+      if (url.protocol !== 'https:' || url.username || url.password) return res.sendStatus(400)
+      safe = url.href
+    } catch {
+      return res.sendStatus(400)
+    }
+  }
+  room.state.details = { title: title.trim(), download: safe }
+  publish()
+  res.sendStatus(204)
 })
 consoleApp.post('/action/:cmd', (req, res) => {
   const action = req.params.cmd
   if (action === 'connect') startTunnel()
-  else if (action === 'end') closeTunnel()
+  else if (action === 'clear') {
+    if (room.state.clock.started) return res.sendStatus(409)
+    history.clear()
+    publish()
+  } else if (action === 'end') closeTunnel()
   else if (action === 'guest' || action === 'host') {
     room.hold('Waiting for a new viewer.')
+    history.save(room.state)
     invalidate(action)
     clips.clear()
     io.emit('notes', [])
@@ -285,5 +340,9 @@ http.listen(port, '127.0.0.1', () => {
     }
   })
 })
-process.on('exit', () => tunnel?.kill())
+process.on('exit', () => {
+  tunnel?.kill()
+  history.save(room.state)
+  history.close()
+})
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => process.exit(0))

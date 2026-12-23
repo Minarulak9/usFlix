@@ -6,6 +6,7 @@ import { Brand, Cinema } from './Cinema'
 import './style.css'
 import './cinema.css'
 import './chat.css'
+import './gifts.css'
 const invite = location.hash.slice(1)
 function App() {
   const [role, setRole] = useState<Role>(),

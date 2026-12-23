@@ -7,6 +7,7 @@ const server = (port) => ({
     ROOM_PORT: String(port + 1),
     USFLIX_DB: ':memory:',
     USFLIX_GIFS: 'data/test-gifs',
+    USFLIX_SURPRISES: 'data/test-surprises',
   },
   reuseExistingServer: false,
 })
@@ -22,6 +23,6 @@ export default defineConfig({
     launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
   },
   // One room per server, so each spec gets its own and they can run side by side.
-  workers: 2,
-  webServer: [server(4210), server(4240)],
+  workers: 3,
+  webServer: [server(4210), server(4240), server(4260)],
 })

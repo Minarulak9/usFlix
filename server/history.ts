@@ -4,7 +4,7 @@ import { matches, position, type State } from '../shared/room.js'
 
 // Never store movie names, paths, links, voice notes or session credentials here.
 export class History {
-  private db: DatabaseSync
+  readonly db: DatabaseSync
   constructor(path = 'data/playback.sqlite') {
     if (path !== ':memory:') mkdirSync('data', { recursive: true })
     this.db = new DatabaseSync(path)

@@ -9,14 +9,15 @@ import {
   Smiley,
   Trash,
 } from '@phosphor-icons/react'
-import { TEXT_LIMIT, type Emoji, type Note, type Role } from '../shared/room'
+import { TEXT_LIMIT, type Emoji, type Gift, type Note, type Role } from '../shared/room'
 import type { Entry } from './conversation'
+import { Keepsake } from './Gifts'
 import { GIF_PAGE, GifImage, QuickEmoji } from './Reactions'
 
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
 // Safari slides the page under its keyboard instead of resizing it. Follow the visible area.
-function useVisibleArea() {
+export function useVisibleArea() {
   useEffect(() => {
     const view = window.visualViewport,
       root = document.documentElement.style
@@ -41,6 +42,7 @@ type Props = {
   role: Role
   entries: Entry[]
   notes: Note[]
+  gifts: Gift[]
   gifs: string[]
   online: boolean
   quiet: boolean
@@ -78,6 +80,7 @@ export const Chat = memo(function Chat(p: Props) {
   const thread = [
     ...p.entries.filter((e) => !e.status),
     ...p.notes.map((note) => ({ ...note, note: true as const })),
+    ...p.gifts.map((gift) => ({ id: gift.id, time: gift.time, present: gift })),
   ].sort((a, b) => a.time - b.time)
   const unsent = p.entries.filter((e) => e.status)
   const bubble = (e: Entry) => (
@@ -130,7 +133,15 @@ export const Chat = memo(function Chat(p: Props) {
             <p className="empty">Say something sweet. Messages disappear when the room ends.</p>
           )}
           {thread.map((e) =>
-            'note' in e ? (
+            'present' in e ? (
+              <div key={e.id} className={'message ' + (p.role === 'host' ? 'mine' : '')}>
+                {p.role !== 'host' && <div className="avatar host" aria-hidden="true" />}
+                <div>
+                  <Keepsake gift={e.present} />
+                  <time>{clock(e.time)}</time>
+                </div>
+              </div>
+            ) : 'note' in e ? (
               <div key={e.id} className={'message ' + (e.role === p.role ? 'mine' : '')}>
                 {e.role !== p.role && <div className={'avatar ' + e.role} aria-hidden="true" />}
                 <div className="noteBubble">

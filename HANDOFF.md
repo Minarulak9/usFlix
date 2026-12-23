@@ -1,6 +1,6 @@
 # UsFlix · Where to continue
 
-**Phase 3 built on December 23, 2026.** Text chat, reactions, personal GIFs and quiet mode work in two desktop Chrome sessions. **Nothing has been verified on a real iPhone or Android phone yet.** Do the device test below before starting Phase 4.
+**Phases 3 and 4 built on December 23, 2026.** Chat, reactions, GIFs, quiet mode and secret surprises work in two desktop Chrome sessions. **Nothing has been verified on a real iPhone or Android phone yet.** Do the device test below before Phase 5.
 
 ## Start and verify
 
@@ -25,6 +25,7 @@ Use identical fully downloaded MP4 files, Android Chrome and iPhone Safari on se
 - [ ] **Voice notes.** Record and listen both ways during the movie. Safari may interrupt the movie sound. One early Phase 2 run stalled while preparing a note. Watch for it.
 - [ ] **Double-tap heart.** It should not zoom, seek or show the timeline under the second tap.
 - [ ] **GIFs.** Send several real GIFs during a 1080p movie and watch for stutter or heating.
+- [ ] **Surprises.** Schedule one of each kind from Android and watch them arrive on the iPhone. Check whether the Android photo picker pauses the movie, and that HEIC photos either work or show a clear error.
 - [ ] **Sync.** Complete the 20-minute sync target and one full movie. Both remain unverified.
 
 ## How conversation works
@@ -36,13 +37,17 @@ Use identical fully downloaded MP4 files, Android Chrome and iPhone Safari on se
 - Opening chat changes only CSS around the video in `client/chat.css`. Never move the `<video>` element in the React tree.
 - One tap on the movie waits 300 ms before showing controls so the second tap of a heart cannot land on the timeline.
 
-## Phase 4 · Surprises
+## How surprises work
 
-Follow section 9 of the [plan](PROJECT-PLAN.md) and the third screen of the [mobile design](design/UsFlix-Mobile.png).
+- `server/surprises.ts` holds everything the guest must not know. Plans go only to the host's own socket as `surprises`. Never add them to `State` or broadcast them.
+- Host changes use HTTP routes that answer guests with the same 404 whether or not a surprise exists. A photo opens for the guest only at its release.
+- `advance()` releases by shared movie position and `jump()` skips on a forward seek. In `server/main.ts` the release always runs before a command moves the position.
+- `pump()` sends one gift at a time and counts it only after the guest's phone confirms. Retries keep the delivery ID. Sending again creates a new one.
+- Photo cleanup deletes only files recorded in the `photos` table. `USFLIX_SURPRISES` points tests at another folder. Always set it when using another database.
+- `client/Surprises.tsx` is the host editor. `client/Gifts.tsx` is both the guest's reveal and the host's preview.
 
-1. **Server first.** Store host drafts in SQLite and photos in `media/surprises/`. Reject every surprise request from the guest seat, and send content only at the reveal.
-2. **Trigger from the shared movie position.** Fire once, hold while paused or while a phone is offline, do not repeat on rewind, and skip events crossed by a forward seek.
-3. **Host editor.** Preview, send now, schedule, edit and cancel hearts, a letter and a photo.
-4. **Guest reveal.** Dismissible, still under reduced motion, and a discreet pending sign in quiet mode.
+## Phase 5 · Make it repeatable
+
+Follow section 11 of the [plan](PROJECT-PLAN.md) after the phone test. Rehearse one full movie from launch to **End room**, then a second date with no stale messages or invitations. Fix what the rehearsal shows, improve error messages, and decide whether a stable address is worth it.
 
 Do not commit personal media, databases, invitations or tunnel binaries. No subtitles or live calls are planned.

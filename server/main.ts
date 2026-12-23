@@ -9,6 +9,7 @@ import { Room } from './timeline.js'
 import { History } from './history.js'
 import { Chat, bucket } from './chat.js'
 import { Gifs } from './gifs.js'
+import { Surprises } from './surprises.js'
 import {
   roles,
   emojis,
@@ -40,6 +41,11 @@ let room = new Room(),
 const clips = new Map<string, { meta: Note; bytes: Buffer }>()
 const gifs = new Gifs(process.env.USFLIX_GIFS)
 const chat = new Chat(gifs.has)
+const surprises: Surprises = new Surprises(history.db, process.env.USFLIX_SURPRISES, () => tellHost())
+// Addressed to the host's own connection. Nothing about plans is ever broadcast.
+function tellHost() {
+  access.host.socket?.emit('surprises', surprises.list())
+}
 const notes = () => [...clips.values()].map((v) => v.meta)
 const app = express(),
   consoleApp = express(),
@@ -153,6 +159,44 @@ app.get('/api/gifs/:id', async (req, res) => {
   res.set('Cache-Control', 'private, max-age=14400')
   res.type('image/gif').send(bytes)
 })
+// Guests get the same answer whether or not a surprise exists.
+const hostOnly: express.RequestHandler = (req, res, next) =>
+  who(req) === 'host' ? next() : res.sendStatus(404)
+const answer = (res: Response, problem: string | null) =>
+  problem ? res.status(problem === 'busy' ? 409 : 400).json({ error: problem }) : res.sendStatus(204)
+app.post('/api/surprises', hostOnly, express.json({ limit: 16384 }), (req, res) => {
+  followMovie()
+  answer(
+    res,
+    surprises.save(req.body, {
+      started: room.state.clock.started,
+      position: position(room.state.clock, Date.now()),
+      duration: room.duration(),
+    }),
+  )
+})
+app.post('/api/surprises/:id/cancel', hostOnly, (req, res) => {
+  answer(res, surprises.cancel(String(req.params.id)))
+})
+app.delete('/api/surprises/:id', hostOnly, (req, res) => {
+  answer(res, surprises.remove(String(req.params.id)))
+})
+app.post(
+  '/api/photos',
+  hostOnly,
+  express.raw({ type: 'image/jpeg', limit: 2 * 1024 * 1024 }),
+  async (req, res) => {
+    const id = Buffer.isBuffer(req.body) ? await surprises.addPhoto(req.body) : null
+    if (!id) return res.sendStatus(400)
+    res.json({ id })
+  },
+)
+app.get('/api/photos/:id', async (req, res) => {
+  const role = who(req)
+  const bytes = role ? await surprises.photo(req.params.id, role === 'host') : null
+  if (!bytes) return res.sendStatus(404)
+  res.type('image/jpeg').send(bytes)
+})
 app.use(express.static('dist/site'))
 io.use((s, next) => {
   const role = who(s.request)
@@ -176,6 +220,8 @@ io.on('connection', (s) => {
   seat.online = true
   s.emit('notes', notes())
   s.emit('messages', chat.log)
+  s.emit('gifts', surprises.released)
+  if (role === 'host') tellHost()
   publish()
   let allowance = 60,
     window = Date.now()
@@ -231,7 +277,10 @@ io.on('connection', (s) => {
     publish()
   })
   s.on('command', (cmd) => {
+    // Release what is already due before the position moves.
+    followMovie()
     if (room.command(role, cmd)) {
+      if (cmd.action === 'seek' || cmd.action === 'resume') surprises.jump(room.state.clock.pos)
       if (room.state.clock.playing) history.save(room.state)
       publish()
     } else s.emit('state', room.state)
@@ -251,8 +300,21 @@ io.on('connection', (s) => {
     }, 3000).unref()
   })
 })
+function followMovie() {
+  const c = room.state.clock
+  if (c.started) surprises.advance(position(c, Date.now()))
+}
 setInterval(() => {
   const c = room.state.clock
+  followMovie()
+  surprises.pump({ online: room.state.seats.guest.online, ready: ready(room.state) }, (gift, done) => {
+    const guest = access.guest.socket
+    if (!guest) return done(false)
+    guest.timeout(5000).emit('gift', gift, (err: unknown) => {
+      done(!err)
+      if (!err) io.emit('gifts', surprises.released)
+    })
+  })
   if (c.playing && position(c, Date.now()) >= room.duration()) {
     room.hold('Movie finished')
     publish()
@@ -273,6 +335,7 @@ function reset(keepDetails = false) {
   if (keepDetails) room.state.details = info
   clips.clear()
   chat.clear()
+  surprises.expire()
 }
 function closeTunnel() {
   const current = tunnel
@@ -378,6 +441,8 @@ consoleApp.post('/action/:cmd', (req, res) => {
     chat.clear()
     io.emit('notes', [])
     io.emit('messages', chat.log)
+    if (action === 'guest') surprises.newGuest()
+    io.emit('gifts', surprises.released)
     publish()
   } else return res.sendStatus(400)
   res.sendStatus(204)

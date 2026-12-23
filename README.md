@@ -4,7 +4,7 @@ A private movie room for two phones, designed for Android Chrome and iPhone Safa
 
 **Returning to development?** [Read the handoff](HANDOFF.md).
 
-**Phase 3 · Conversation.** The waiting room checks both copies, plays a local preview and waits for each viewer to confirm sound. The two phones share the movie clock, playback controls, breaks and a saved position. Text chat, voice notes, floating reactions, personal GIFs and a quiet mode work alongside the movie. Scheduled surprises belong to the next stage. Testing on a real iPhone is still pending.
+**Phase 4 · Surprises.** The waiting room checks both copies, plays a local preview and waits for each viewer to confirm sound. The two phones share the movie clock, playback controls, breaks and a saved position. Text chat, voice notes, floating reactions, personal GIFs and a quiet mode work alongside the movie. The host can prepare secret hearts, letters and photos and time them to the film. Testing on a real iPhone is still pending.
 
 ## Try a movie night
 
@@ -32,6 +32,18 @@ A private movie room for two phones, designed for Android Chrome and iPhone Safa
 - **GIFs.** Before the date, copy `.gif` files into `media/gifs/` on the PC. Each can be up to 5 MB and 1024 pixels per side, with 60 in total. The first six by file name load in advance, so start your favorites with `01`, `02` and so on. The tray shows six at a time to keep the connection free for the movie controls. **Tonight’s movie** on the dashboard shows how many are ready and why any were skipped. File names stay on the PC.
 - **Quiet mode.** Tap the bell in chat to hide message previews, emoji and GIFs over the movie on your phone only. Messages still wait in chat. With the phone’s reduced motion setting, reactions and GIFs appear as still pictures.
 
+### Surprises, for the host only
+
+1. After connecting the phones, tap **Surprises** in the waiting room, or the gift on the landscape player. Your partner has no such button and gets no sign that anything is planned.
+2. Choose hearts, a letter or a photo. **Preview** shows exactly what your partner will see and sends nothing.
+3. Send it right away, pick a movie time, or save it for later. **At the end** suits a final letter.
+
+- Times follow the movie, so pausing also pauses the schedule. Each surprise appears once, even after rewinding. Jumping forward past one marks it **Skipped**, and you can open it and send it yourself.
+- If your partner is offline, the surprise waits for them. Several at once arrive one after another. Tap a waiting surprise to cancel it.
+- Add photos before the movie. Opening the photo picker hides the page on some phones, which pauses the film for both of you.
+- In quiet mode your partner sees only a small gift button. Opened or dismissed surprises stay in chat until the room ends.
+- **End room**, **Connect phones** and restarting the server return unsent surprises to **Saved** with their times, and erase delivered ones. Schedule them again for the next movie night.
+
 ### First setup on another PC
 
 Use Node.js 24 LTS with npm. Run the following in PowerShell from the project directory. The launcher can also install the packages and build on first run. Run the build again after pulling new code.
@@ -52,18 +64,19 @@ The optional installer verifies a pinned Cloudflare release in `data/`. You can 
 - Progress is stored locally in `data/playback.sqlite` by sampled file fingerprint and byte count. The server writes the position every five seconds while playing and when pausing or ending the room. Use **Tonight’s movie → Clear history** on the PC after ending the room to remove all saved positions.
 - Match checks compare file size, duration and a digest of small samples. Movie files stay on the phones. Only metadata, playback commands and the messages, reactions, GIFs and voice clips you share go through the room. The local dashboard is on a separate loopback listener. HTTPS tunnel traffic is not end-to-end encrypted between the viewers.
 - The last 100 messages and 12 voice notes, up to 30 seconds each, live in server memory only. The browser converts them to mono 16 kHz WAV. SQLite is included with Node.js. No separate database server or FFmpeg installation is required.
+- Surprises and their photos are stored on this PC, in `data/playback.sqlite` and `media/surprises/`, until you delete them, or until the room ends after delivery. Photos are resized on your phone, which also removes their location data. Your originals are not changed. **Clear history** removes positions only.
 - If a movie fails to play, check both image and sound in a short compatible MP4 first. The app does not convert movies or open protected offline downloads from streaming apps.
 
 ### Verification
 
-`npm.cmd test` builds the project and tests the timeline, invitation rules, server permissions, chat delivery and GIF checks. To run the two-browser tests, install desktop Chrome and point to a local test MP4 with sound lasting at least 40 seconds. Use a small test clip because this test makes a modified copy in memory to exercise the mismatch warning.
+`npm.cmd test` builds the project and tests the timeline, invitation rules, server permissions, chat delivery, GIF checks, and the timing and secrecy of surprises. To run the two-browser tests, install desktop Chrome and point to a local test MP4 with sound lasting at least 40 seconds. Use a small test clip because this test makes a modified copy in memory to exercise the mismatch warning.
 
 ```powershell
 $env:USFLIX_MOVIE = 'C:\path\to\sample.mp4'
 npm.cmd run test:phones
 ```
 
-The browser tests cover playback and conversation at the same time on separate local servers. They use separate Chrome contexts, in-memory progress databases and simulated microphones. It does not publish a tunnel. For an additional compatibility check, install the Playwright WebKit browser and set `$env:USFLIX_WEBKIT = '1'` before running the browser test. This replaces the guest browser and omits microphone testing. On Windows WebKit, a plain video element also rejected local MP4 object URLs on our test machine. In that case the optional check verifies the error path and reports the playback test as skipped. This does not establish whether iOS Safari works.
+The browser tests cover playback, conversation and surprises at the same time on separate local servers. They use separate Chrome contexts, in-memory progress databases and simulated microphones. It does not publish a tunnel. For an additional compatibility check, install the Playwright WebKit browser and set `$env:USFLIX_WEBKIT = '1'` before running the browser test. This replaces the guest browser and omits microphone testing. On Windows WebKit, a plain video element also rejected local MP4 object URLs on our test machine. In that case the optional check verifies the error path and reports the playback test as skipped. This does not establish whether iOS Safari works.
 
 For the real trial use separate networks. Verify sound, pause and seek from each phone, rotate during playback, record a note each way, interrupt one connection and reload one page. End the room, start another with the same movie, and verify the shared resume point. See section 11 of the plan.
 
@@ -80,6 +93,10 @@ The [ready screen](design/phase-2/ready.png), [landscape controls](design/phase-
 ### Phase 3 browser captures
 
 [Chat](design/phase-3/chat.png), [GIF tray](design/phase-3/tray.png), [landscape chat](design/phase-3/chat-landscape.png) and [reactions](design/phase-3/reactions.png), shown with generated test media.
+
+### Phase 4 browser captures
+
+[Host list](design/phase-4/surprises.png), [editor](design/phase-4/editor.png), [hearts](design/phase-4/hearts.png), [photo](design/phase-4/photo.png) and [letter](design/phase-4/letter.png), shown with generated test media.
 
 ### Original design files
 
@@ -102,4 +119,4 @@ The [ready screen](design/phase-2/ready.png), [landscape controls](design/phase-
 
 Each phone plays a local copy of the same movie. Transfer the file separately before watching. The room can offer an optional download link. Keep movie files outside the project.
 
-The surprise editor remains on the roadmap.
+A stable address and a full rehearsal remain on the roadmap.

@@ -12,6 +12,7 @@ import {
   Microphone,
   ChatCircle,
   Smiley,
+  Gift,
   SpeakerHigh,
   SpeakerSlash,
   CheckCircle,
@@ -91,6 +92,8 @@ export function Controls({
   voice,
   unreadChat,
   chat,
+  plan,
+  planAlert,
   react,
   reveal,
 }: {
@@ -110,6 +113,8 @@ export function Controls({
   voice: () => void
   unreadChat: boolean
   chat: () => void
+  plan?: () => void
+  planAlert: boolean
   react: (e: Emoji) => void
   reveal: () => void
 }) {
@@ -205,6 +210,12 @@ export function Controls({
             onClick={() => openReact(!reacting)}
           >
             <Smiley />
+          </button>
+        )}
+        {full && plan && (
+          <button className="toggleGift" aria-label="Surprises" onClick={plan}>
+            <Gift />
+            {planAlert && <i />}
           </button>
         )}
         <button className="voice" aria-label="Voice notes" onClick={voice}>

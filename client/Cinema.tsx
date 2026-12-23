@@ -6,6 +6,7 @@ import {
   Check,
   Microphone,
   ChatCircle,
+  Gift as GiftIcon,
   SpeakerHigh,
   ArrowsOut,
   ArrowCounterClockwise,
@@ -17,6 +18,8 @@ import {
   ready,
   other,
   type Emoji,
+  type Gift,
+  type Surprise,
   type Message,
   type Note,
   type Role,
@@ -25,6 +28,8 @@ import {
 import { Player, inspect } from './player'
 import { Voice } from './Voice'
 import { Chat } from './Chat'
+import { GiftLayer } from './Gifts'
+import { Planner } from './Surprises'
 import { Conversation, type Entry } from './conversation'
 import { Floats, GIF_PAGE, QuickEmoji, gifUrl, useFloats } from './Reactions'
 import { Controls, time, SeatRow, useWakeLock } from './Screen'
@@ -66,8 +71,14 @@ export function Cinema({ role }: { role: Role }) {
     lastTap = useRef<{ at: number; x: number; y: number } | null>(null),
     tapTimer = useRef<number>(0),
     toastTimer = useRef<number>(0)
-  const [chatting, chat] = useState(false),
-    [entries, setEntries] = useState<Entry[]>([]),
+  const [panel, openPanel] = useState<'' | 'chat' | 'surprises'>('')
+  const chatting = panel === 'chat',
+    chat = (on: boolean) => openPanel(on ? 'chat' : '')
+  const [plans, setPlans] = useState<Surprise[]>([]),
+    [gifts, setGifts] = useState<Gift[]>([]),
+    [reveals, setReveals] = useState<Gift[]>([])
+  const [skippedSeen, noteSkipped] = useState(0)
+  const [entries, setEntries] = useState<Entry[]>([]),
     [read, markRead] = useState(''),
     [toast, setToast] = useState<Message | null>(null),
     [gifs, setGifs] = useState<string[]>([]),
@@ -133,6 +144,24 @@ export function Cinema({ role }: { role: Role }) {
         if (!view.current.quiet) float({ emoji: r.emoji })
       },
     ))
+    const shown = new Set<string>()
+    player.socket.on('surprises', setPlans)
+    player.socket.on('gifts', setGifts)
+    player.socket.on('gift', (gift: Gift, received?: () => void) => {
+      // Stay silent while the page is hidden. The server offers the gift again.
+      if (document.hidden) return
+      if (!shown.has(gift.id)) {
+        shown.add(gift.id)
+        setReveals((all) => [...all, gift])
+      }
+      received?.()
+    })
+    player.socket.on('disconnect', (reason) => {
+      if (reason !== 'io server disconnect') return
+      setPlans([])
+      setGifts([])
+      setReveals([])
+    })
     return () => {
       conversation.close()
       player.close()
@@ -180,15 +209,16 @@ export function Cinema({ role }: { role: Role }) {
   }, [open, unread])
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (open || e.key !== 'Escape') return
-      if (chatting) chat(false)
+      // An open dialog closes itself first.
+      if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return
+      if (panel) openPanel('')
       else if (!wide) return
       else if (locked) lock(false)
       else expand(false)
     }
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
-  }, [open, wide, locked, chatting])
+  }, [wide, locked, panel])
   useEffect(() => {
     if (chatting) {
       markRead(newest)
@@ -240,7 +270,16 @@ export function Cinema({ role }: { role: Role }) {
   const retry = useCallback((id: string) => talk.current!.retry(id), [])
   const discard = useCallback((id: string) => talk.current!.discard(id), [])
   const record = useCallback(() => voice(true), [])
-  const closeChat = useCallback(() => chat(false), [])
+  const closePanel = useCallback(() => openPanel(''), [])
+  const position = useCallback(
+    () => (controller.current?.state?.clock.started ? video.current!.currentTime : 0),
+    [],
+  )
+  const skipped = plans.filter((s) => s.status === 'skipped').length
+  const planAlert = skipped > skippedSeen
+  useEffect(() => {
+    if (panel === 'surprises' || skipped < skippedSeen) noteSkipped(skipped)
+  }, [panel, skipped])
   // Wait before acting on one tap. Showing the controls at once would put the timeline
   // under the second tap of a heart and move the movie.
   function tap(e: { timeStamp: number; clientX: number; clientY: number }) {
@@ -333,7 +372,7 @@ export function Cinema({ role }: { role: Role }) {
   const mode = active || testing
   const disabled = !online || checking
   return (
-    <main className={(wide ? 'wide ' : '') + (chatting ? 'chatting' : '')}>
+    <main className={(wide ? 'wide ' : '') + (panel ? 'chatting' : '')}>
       <section className={'card room ' + (mode ? 'selected' : '')}>
         <input
           ref={input}
@@ -398,7 +437,15 @@ export function Cinema({ role }: { role: Role }) {
               </div>
             )}
           </div>
-          {(wide || chatting) && hint && <div className="notice">{hint}</div>}
+          {reveals[0] && !testing && (
+            <GiftLayer
+              key={reveals[0].id}
+              gift={reveals[0]}
+              quiet={quiet}
+              close={() => setReveals((all) => all.slice(1))}
+            />
+          )}
+          {(wide || !!panel) && hint && <div className="notice">{hint}</div>}
           {preview === 'playing' && (
             <button className="stopPreview" onClick={() => p().finishPreview()}>
               <Stop weight="fill" />
@@ -429,6 +476,8 @@ export function Cinema({ role }: { role: Role }) {
               voice={() => voice(true)}
               unreadChat={unreadChat}
               chat={() => chat(true)}
+              plan={role === 'host' ? () => openPanel('surprises') : undefined}
+              planAlert={planAlert}
               react={(e) => {
                 react(e)
                 reveal()
@@ -552,6 +601,12 @@ export function Cinema({ role }: { role: Role }) {
               <Microphone />
               {unreadNote ? 'New voice note' : 'Voice notes'}
             </button>
+            {role === 'host' && (
+              <button onClick={() => openPanel('surprises')} disabled={testing}>
+                <GiftIcon />
+                {planAlert ? 'Surprise skipped' : 'Surprises'}
+              </button>
+            )}
           </footer>
           {online && rtt !== undefined && (
             <div className={'latency ' + (longLatency ? 'slow' : '')}>
@@ -565,6 +620,7 @@ export function Cinema({ role }: { role: Role }) {
             role={role}
             entries={entries}
             notes={notes}
+            gifts={gifts}
             gifs={gifs}
             online={online}
             quiet={quiet}
@@ -576,7 +632,16 @@ export function Cinema({ role }: { role: Role }) {
             react={react}
             loadGifs={loadGifs}
             record={record}
-            close={closeChat}
+            close={closePanel}
+          />
+        )}
+        {panel === 'surprises' && (
+          <Planner
+            items={plans}
+            online={online}
+            duration={Math.min(duration, them?.file?.duration || duration)}
+            position={position}
+            close={closePanel}
           />
         )}
         {open && (

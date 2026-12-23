@@ -10,11 +10,21 @@ test(
   { timeout: 12000 },
   async (t) => {
     const child = spawn(process.execPath, ['dist/server/main.js'], {
-      env: { ...process.env, DESK_PORT: '4220', ROOM_PORT: '4221', USFLIX_DB: ':memory:' },
+      env: {
+        ...process.env,
+        DESK_PORT: '4220',
+        ROOM_PORT: '4221',
+        USFLIX_DB: ':memory:',
+        USFLIX_SURPRISES: 'data/test-surprises',
+      },
       windowsHide: true,
     })
     t.after(() => child.kill())
-    await once(child.stdout, 'data')
+    // Fail at once when the server cannot start.
+    await Promise.race([
+      once(child.stdout, 'data'),
+      once(child, 'exit').then(() => Promise.reject(Error('Server stopped'))),
+    ])
     const links = async () => (await fetch(desk + '/room')).json()
     const { host, guest } = await links()
     const details = (download) =>

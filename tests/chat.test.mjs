@@ -83,11 +83,16 @@ test('two seats converse without touching playback', { timeout: 15000 }, async (
       ROOM_PORT: '4231',
       USFLIX_DB: ':memory:',
       USFLIX_GIFS: dir,
+      USFLIX_SURPRISES: dir,
     },
     windowsHide: true,
   })
   t.after(() => child.kill())
-  await once(child.stdout, 'data')
+  // Fail at once when the server cannot start.
+  await Promise.race([
+    once(child.stdout, 'data'),
+    once(child, 'exit').then(() => Promise.reject(Error('Server stopped'))),
+  ])
   const links = async () => (await fetch(desk + '/room')).json()
   const action = (id) => fetch(desk + '/action/' + id, { method: 'POST', headers: { origin: desk } })
   async function sit(link) {

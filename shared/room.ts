@@ -48,3 +48,20 @@ export type Draft = { id: string; text?: string; gif?: string }
 export type Log = { epoch: string; items: Message[] }
 export type Receipt = { message: Message } | { error: 'invalid' | 'busy' }
 export type Reaction = { role: Role; emoji: Emoji }
+export const kinds = ['hearts', 'letter', 'photo'] as const
+export type Kind = (typeof kinds)[number]
+export const giftLimits: Record<Kind, number> = { hearts: 80, letter: 1500, photo: 160 }
+// Only the host's phone ever receives this type.
+export type Surprise = {
+  id: string
+  kind: Kind
+  text: string
+  photo?: string
+  at: number | null
+  status: 'draft' | 'scheduled' | 'skipped' | 'waiting' | 'received'
+}
+export type Plan = Pick<Surprise, 'id' | 'kind' | 'text' | 'photo' | 'at'> & {
+  mode: 'draft' | 'schedule' | 'now'
+}
+// What the guest receives at the reveal. Every send has its own ID, so "send again" works.
+export type Gift = { id: string; kind: Kind; text: string; photo?: string; time: number }

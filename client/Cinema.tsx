@@ -607,7 +607,7 @@ export function Cinema({ role }: { role: Role }) {
               >
                 {together && role === 'host' && <Play weight="fill" />}
                 {!together
-                  ? 'Waiting for partner'
+                  ? 'Waiting for your partner'
                   : role === 'host'
                     ? resume
                       ? 'Continue together · ' + time(resume)

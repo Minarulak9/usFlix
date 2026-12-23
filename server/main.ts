@@ -301,7 +301,7 @@ io.on('connection', (s) => {
     seat.checking = checking
     seat.ready = false
     seat.reselect = !!seat.file
-    if (room.state.clock.playing) room.hold('Waiting for a file.')
+    if (room.state.clock.playing) room.hold('Waiting for a movie file.')
     publish()
   })
   s.on('file', (file) => {
@@ -534,7 +534,7 @@ consoleApp.post('/action/:cmd', (req, res) => {
       access[action] = ticket()
       return res.sendStatus(204)
     }
-    room.hold('Waiting for a new viewer.')
+    room.hold('Waiting for someone to join with the new link.')
     history.save(room.state)
     invalidate(action, 'replaced')
     clips.clear()

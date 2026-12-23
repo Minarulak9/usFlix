@@ -69,7 +69,7 @@ test('two browsers check, play, interrupt, reconnect and resume a local movie', 
     ).toBeVisible({ timeout: 24000 })
     if (await b.getByText(/Could not play this file/).isVisible()) {
       await expect(b.getByText('Choose local file')).toBeEnabled()
-      await expect(a.getByText('Waiting for partner')).toBeDisabled()
+      await expect(a.getByText('Waiting for your partner')).toBeDisabled()
       await b.setViewportSize({ width: 844, height: 390 })
       await expect(b.getByText('Choose local file')).toBeVisible()
       await shot(b, 'webkit-unavailable')

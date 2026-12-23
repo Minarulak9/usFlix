@@ -1,6 +1,6 @@
 # UsFlix
 
-**Project plan · Version 1 · Design approved · Implementation pending**
+**Project plan · Version 1 · Design approved · Software built, real-phone trial pending**
 
 Two people watch the same downloaded movie on separate networks. One uses Android Chrome, the other iPhone Safari. Each phone plays the full-quality file from its own storage. The Windows PC keeps the players together and delivers messages, reactions and surprises.
 
@@ -234,6 +234,8 @@ Retention and host-only surprise controls are reversible starting choices. Endin
 | 5 · Make it repeatable | Windows launcher, local dashboard, invite renewal, cleanup and error messages | A full movie night runs from one launch through clean shutdown. A second date starts without stale messages or invites. |
 
 ### Real-device test checklist
+
+Desktop results are in [HANDOFF.md](HANDOFF.md). These boxes stay open until both real phones pass.
 
 - [ ] Record the actual iPhone, Android, browser versions and test file properties. Use separate networks, then repeat with a weaker connection.
 - [ ] Try a local 1080p MP4, a mismatched file, a missing file and a video with unsupported audio. Confirm neither phone uploads the film to UsFlix.

@@ -46,6 +46,9 @@ export class Player {
   private lostAt = 0
   private warned = false
   private asking = false
+  private target?: number
+  private waiting = false
+  private skipping?: number
   now = () => performance.timeOrigin + performance.now() + this.offset
   constructor(
     public video: HTMLVideoElement,
@@ -91,6 +94,7 @@ export class Player {
     s.on('disconnect', (reason) => {
       this.connected = false
       this.state = undefined
+      this.cancelSkip()
       this.online(false)
       this.lostAt = Date.now()
       clearTimeout(this.start)
@@ -120,6 +124,7 @@ export class Player {
     s.on('state', (state: State) => {
       const changed = state.clock.rev !== this.state?.clock.rev || !this.state?.seats[this.role].online
       this.state = state
+      this.waiting = false
       this.changed(state)
       if (changed || (state.clock.playing && video.paused)) this.apply()
     })
@@ -178,8 +183,35 @@ export class Player {
     )
       this.command('pause')
   }
+  // Quick taps add up to one jump. Sent one by one, all but the first would reach the
+  // server with an outdated revision on a slow connection and be ignored.
+  skip(seconds: number) {
+    if (!this.connected || !this.state) return
+    const end = Math.min(
+      this.state.seats.host.file?.duration ?? 0,
+      this.state.seats.guest.file?.duration ?? 0,
+    )
+    this.target = Math.max(0, Math.min((this.target ?? this.video.currentTime) + seconds, end))
+    clearTimeout(this.skipping)
+    this.skipping = window.setTimeout(this.sendSkip, 300)
+  }
+  private sendSkip = () => {
+    if (this.waiting) {
+      this.skipping = window.setTimeout(this.sendSkip, 100)
+      return
+    }
+    if (this.target !== undefined) this.command('seek', this.target)
+    this.target = undefined
+  }
+  private cancelSkip() {
+    clearTimeout(this.skipping)
+    this.target = undefined
+    this.waiting = false
+  }
   command(action: Command['action'], pos?: number) {
     if (!this.connected || !this.state) return
+    if (action === 'seek') this.cancelSkip()
+    this.waiting = true
     this.socket.emit('command', { action, pos, rev: this.state.clock.rev })
   }
   private blocked() {
@@ -215,10 +247,24 @@ export class Player {
       if (file !== this.movie || this.unlocked || attempt !== this.attempt) return
       clearTimeout(this.previewTimer)
       this.preview('playing')
-      this.previewTimer = window.setTimeout(() => this.finishPreview(), 5000)
+      this.previewTimer = window.setTimeout(() => {
+        this.warnMissing()
+        this.previewTimer = window.setTimeout(() => this.finishPreview(), 3500)
+      }, 1500)
     } catch {
       if (file === this.movie && !this.unlocked && attempt === this.attempt) this.blocked()
     }
+  }
+  // Browsers can play one half of a file and stay silent about the other.
+  private warnMissing() {
+    const v = this.video as HTMLVideoElement & {
+      webkitAudioDecodedByteCount?: number
+      audioTracks?: { length: number }
+    }
+    const advice = ' on this phone. Choose a copy with H.264 video and AAC sound on both phones.'
+    if (!v.videoHeight) this.notify('No picture is showing' + advice)
+    else if (v.webkitAudioDecodedByteCount === 0 || v.audioTracks?.length === 0)
+      this.notify('No sound is playing' + advice)
   }
   finishPreview() {
     this.attempt++
@@ -292,6 +338,7 @@ export class Player {
     this.socket.removeAllListeners()
     this.socket.disconnect()
     this.timers.forEach((n) => clearInterval(n))
+    this.cancelSkip()
     clearTimeout(this.start)
     clearTimeout(this.dropping)
     clearTimeout(this.stalling)

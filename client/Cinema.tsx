@@ -484,6 +484,10 @@ export function Cinema({ role }: { role: Role }) {
                 p().command(action, pos)
                 reveal()
               }}
+              skip={(seconds) => {
+                p().skip(seconds)
+                reveal()
+              }}
               unread={unreadNote}
               voice={() => voice(true)}
               unreadChat={unreadChat}

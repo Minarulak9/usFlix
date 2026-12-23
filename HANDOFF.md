@@ -28,6 +28,15 @@ Use identical fully downloaded MP4 files, Android Chrome and iPhone Safari on se
 - [ ] **Surprises.** Schedule one of each kind from Android and watch them arrive on the iPhone. Check whether the Android photo picker pauses the movie, and that HEIC photos either work or show a clear error.
 - [ ] **Sync.** Complete the 20-minute sync target and one full movie. Both remain unverified.
 
+## Desktop checks, December 23, 2026
+
+Two Chrome sessions on one PC, with simulated network delay and a guest clock that was 90 seconds wrong. This does not replace the phone test.
+
+- **20-minute sync:** 4,801 samples, 100% under the 200 ms target. Median 30 ms, 95% within 34 ms, worst 44 ms, no stalls. Pushing one player 0.4 s off on purpose was detected and corrected, so the measurement can see a real gap. Repeat with `node tests/sync-check.mjs <movie longer than 20 minutes>` after a build.
+- **Slow connection:** quick skips used to be lost on a slow phone. `Player.skip()` now adds them into one jump. `tests/weak.spec.mjs` covers this, rapid commands from both sides, a two-second gap and a dropped connection.
+- **Unsupported sound or picture:** the browser stays silent about it, so the sound check now warns. Tested with real AC-3 and MPEG-4 Part 2 files. Safari reports tracks differently, so check this on the iPhone.
+- **Large text:** at 150% on a 360-pixel-wide screen, every checked button stayed reachable.
+
 ## How conversation works
 
 - `server/chat.ts` keeps messages in memory, separate from the movie clock. Message IDs combine the sender role with an ID made on the phone, so retries post once. A new `epoch` marks a cleared conversation.

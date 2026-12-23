@@ -88,6 +88,7 @@ export function Controls({
   muted,
   mute,
   command,
+  skip,
   unread,
   voice,
   unreadChat,
@@ -109,6 +110,7 @@ export function Controls({
   muted: boolean
   mute: () => void
   command: (name: Command['action'], pos?: number) => void
+  skip: (seconds: number) => void
   unread: boolean
   voice: () => void
   unreadChat: boolean
@@ -174,7 +176,7 @@ export function Controls({
         <span>{time(duration)}</span>
       </div>
       <div className="row keys">
-        <button aria-label="Back 10 seconds" disabled={!together} onClick={() => seek(elapsed - 10)}>
+        <button aria-label="Back 10 seconds" disabled={!together} onClick={() => skip(-10)}>
           <ArrowCounterClockwise />
           <em>10</em>
         </button>
@@ -186,7 +188,7 @@ export function Controls({
         >
           {playing ? <Pause weight="fill" /> : <Play weight="fill" />}
         </button>
-        <button aria-label="Forward 10 seconds" disabled={!together} onClick={() => seek(elapsed + 10)}>
+        <button aria-label="Forward 10 seconds" disabled={!together} onClick={() => skip(10)}>
           <ArrowClockwise />
           <em>10</em>
         </button>

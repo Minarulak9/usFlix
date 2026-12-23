@@ -1,0 +1,289 @@
+import express, { type Response } from 'express'
+import { createServer, type IncomingMessage } from 'node:http'
+import { randomBytes } from 'node:crypto'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import QRCode from 'qrcode'
+import { Server, type Socket } from 'socket.io'
+import { Room } from './timeline.js'
+import { roles, ready, position, type Role, type Note } from '../shared/room.js'
+
+const port = Number(process.env.ROOM_PORT || 4171),
+  admin = Number(process.env.DESK_PORT || 4170)
+const local = 'http://127.0.0.1:' + port,
+  desk = 'http://127.0.0.1:' + admin
+const key = () => randomBytes(32).toString('hex')
+const ticket = () => ({
+  invite: key(),
+  expires: Date.now() + 3600000,
+  session: '',
+  socket: null as Socket | null,
+})
+const access = { host: ticket(), guest: ticket() }
+let room = new Room(),
+  remote = '',
+  tunnel: ChildProcess | undefined,
+  status = ''
+const clips = new Map<string, { meta: Note; bytes: Buffer }>()
+const notes = () => [...clips.values()].map((v) => v.meta)
+const app = express(),
+  consoleApp = express(),
+  http = createServer(app)
+function allowed(req: IncomingMessage) {
+  const origin = req.headers.origin
+  const from = origin || (req.headers.host === local.slice(7) ? local : 'https://' + req.headers.host)
+  return (
+    (from === local || (!!remote && from === remote)) &&
+    (req.headers.host === local.slice(7) || (!!remote && req.headers.host === remote.slice(8)))
+  )
+}
+function who(req: IncomingMessage) {
+  const session = req.headers.cookie?.match(/(?:^|;\s*)usflix=([a-f0-9]{64})(?:;|$)/)?.[1]
+  return roles.find((r) => access[r].session === session)
+}
+for (const site of [app, consoleApp]) {
+  site.disable('x-powered-by')
+  site.use((_req, res, next) => {
+    res.set({
+      'Cache-Control': 'no-store',
+      'Referrer-Policy': 'no-referrer',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy':
+        "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' wss: ws:",
+    })
+    next()
+  })
+}
+app.use((req, res, next) => {
+  if (!allowed(req) || (req.method !== 'GET' && !req.headers.origin)) return res.sendStatus(403)
+  next()
+})
+const io = new Server(http, {
+  serveClient: false,
+  maxHttpBufferSize: 8192,
+  pingInterval: 3000,
+  pingTimeout: 5000,
+  allowRequest: (req, cb) => cb(null, allowed(req) && !!who(req)),
+})
+const publish = () => io.emit('state', room.state)
+app.post('/api/join', express.json({ limit: 512 }), (req, res) => {
+  const role = roles.find(
+    (r) => access[r].invite && access[r].invite === req.body?.invite && access[r].expires > Date.now(),
+  )
+  if (!role) return res.sendStatus(403)
+  if (who(req) && who(req) !== role) return res.sendStatus(409)
+  const seat = access[role]
+  seat.invite = ''
+  seat.session = key()
+  res.cookie('usflix', seat.session, {
+    httpOnly: true,
+    sameSite: 'strict',
+    secure: req.headers.origin !== local,
+    path: '/',
+  })
+  res.json({ role })
+})
+app.get('/api/me', (req, res) => res.json({ role: who(req) || null }))
+app.get('/api/notes/:id', (req, res) => {
+  const item = clips.get(req.params.id)
+  if (!who(req) || !item) return res.sendStatus(404)
+  res.type('audio/wav').send(item.bytes)
+})
+app.post(
+  '/api/notes',
+  (req, res, next) => (who(req) ? next() : res.sendStatus(401)),
+  express.raw({ type: 'audio/wav', limit: 1050000 }),
+  (req, res) => {
+    const role = who(req),
+      b = req.body
+    if (
+      !role ||
+      !Buffer.isBuffer(b) ||
+      b.length < 46 ||
+      b.toString('ascii', 0, 4) !== 'RIFF' ||
+      b.toString('ascii', 8, 16) !== 'WAVEfmt ' ||
+      b.readUInt32LE(16) !== 16 ||
+      b.readUInt16LE(20) !== 1 ||
+      b.readUInt16LE(22) !== 1 ||
+      b.readUInt32LE(24) !== 16000 ||
+      b.readUInt16LE(34) !== 16 ||
+      b.toString('ascii', 36, 40) !== 'data' ||
+      b.readUInt32LE(40) !== b.length - 44
+    )
+      return res.sendStatus(400)
+    const meta: Note = { id: key(), role, time: Date.now() }
+    clips.set(meta.id, { meta, bytes: b })
+    while (clips.size > 12) clips.delete(clips.keys().next().value!)
+    io.emit('notes', notes())
+    res.json(meta)
+  },
+)
+app.use(express.static('dist/web'))
+io.use((s, next) => {
+  const role = who(s.request)
+  if (!role || access[role].socket?.connected)
+    return next(new Error('This seat is already open or expired.'))
+  s.data.role = role
+  access[role].socket = s
+  next()
+})
+io.on('connection', (s) => {
+  const role: Role = s.data.role,
+    seat = room.state.seats[role]
+  // A new page has lost its File object. Keep the old fingerprint and position
+  // until the viewer selects the same movie or replaces it.
+  if (seat.file && s.handshake.auth?.loaded !== seat.file.sample) {
+    seat.ready = false
+    room.hold('Choose the same movie again to resume.')
+  }
+  seat.online = true
+  s.emit('notes', notes())
+  publish()
+  let allowance = 60,
+    window = Date.now()
+  s.use((_, next) => {
+    if (Date.now() - window > 5000) {
+      allowance = 60
+      window = Date.now()
+    }
+    if (--allowance >= 0 && access[role].socket === s) next()
+  })
+  s.on('time', (ack) => {
+    if (typeof ack === 'function') ack(Date.now())
+  })
+  s.on('file', (file) => {
+    if (room.setFile(role, file)) publish()
+  })
+  s.on('ready', (value) => {
+    if (typeof value !== 'boolean' || !seat.file) return
+    seat.ready = value
+    if (!value) room.hold('Check playback on both phones.')
+    else if (ready(room.state)) room.state.reason = ''
+    publish()
+  })
+  s.on('command', (cmd) => {
+    if (room.command(role, cmd)) publish()
+    else s.emit('state', room.state)
+  })
+  s.on('disconnect', () => {
+    if (access[role].socket !== s) return
+    access[role].socket = null
+    seat.online = false
+    publish()
+    const prior = room
+    setTimeout(() => {
+      if (room === prior && !seat.online && room.state.seats[role] === seat) {
+        seat.ready = false
+        room.hold('Connection lost. Wait for both phones to be ready.')
+        publish()
+      }
+    }, 3000).unref()
+  })
+})
+setInterval(() => {
+  const c = room.state.clock
+  if (c.playing && position(c, Date.now()) >= room.duration()) {
+    room.hold('Movie finished')
+    publish()
+  }
+}, 300).unref()
+
+function invalidate(r: Role) {
+  const old = access[r]
+  access[r] = ticket()
+  old.socket?.disconnect(true)
+  room.state.seats[r] = { online: false, ready: false, file: null }
+}
+function reset() {
+  for (const r of roles) invalidate(r)
+  room = new Room()
+  clips.clear()
+}
+function closeTunnel() {
+  const current = tunnel
+  tunnel = undefined
+  current?.kill()
+  remote = ''
+  status = ''
+  reset()
+}
+function startTunnel() {
+  if (tunnel) return
+  status = 'Connecting to Cloudflare…'
+  const program = existsSync('data/cloudflared.exe') ? './data/cloudflared.exe' : 'cloudflared'
+  const child = (tunnel = spawn(program, ['tunnel', '--no-autoupdate', '--url', local], {
+    windowsHide: true,
+  }))
+  let line = ''
+  function check(chunk: Buffer) {
+    if (child !== tunnel || remote) return
+    line = (line + chunk.toString()).slice(-4096)
+    const link = line.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com\b/i)?.[0]
+    if (link) {
+      reset()
+      remote = link
+      status = ''
+    }
+  }
+  child.stderr.on('data', check)
+  child.stdout.on('data', check)
+  const fail = () => {
+    if (child !== tunnel) return
+    closeTunnel()
+    status = 'Tunnel stopped. Check your connection and cloudflared installation, then retry.'
+  }
+  child.on('error', fail)
+  child.on('exit', fail)
+  setTimeout(() => {
+    if (!remote) fail()
+  }, 45000).unref()
+}
+consoleApp.use((req, res, next) => {
+  if (req.headers.host !== desk.slice(7) || (req.method !== 'GET' && req.headers.origin !== desk))
+    return res.sendStatus(403)
+  next()
+})
+consoleApp.get('/', (_, res) => res.sendFile('desk.html', { root: 'server' }))
+consoleApp.get('/desk.js', (_, res) => res.sendFile('desk.js', { root: 'server' }))
+consoleApp.get('/art', (_, res) => res.sendFile('UsFlix-Player.png', { root: 'design' }))
+consoleApp.get('/room', async (_, res: Response) => {
+  const base = remote || local
+  const link = (r: Role) =>
+    access[r].invite && Date.now() < access[r].expires ? base + '/#' + access[r].invite : ''
+  const host = link('host')
+  res.json({
+    remote,
+    host,
+    guest: link('guest'),
+    status,
+    running: !!tunnel,
+    seats: room.state.seats,
+    qr: host && remote ? await QRCode.toDataURL(host, { margin: 2, width: 232 }) : '',
+  })
+})
+consoleApp.post('/action/:cmd', (req, res) => {
+  const action = req.params.cmd
+  if (action === 'connect') startTunnel()
+  else if (action === 'end') closeTunnel()
+  else if (action === 'guest' || action === 'host') {
+    room.hold('Waiting for a new viewer.')
+    invalidate(action)
+    clips.clear()
+    io.emit('notes', [])
+    publish()
+  } else return res.sendStatus(400)
+  res.sendStatus(204)
+})
+http.listen(port, '127.0.0.1', () => {
+  consoleApp.listen(admin, '127.0.0.1', () => {
+    console.log('UsFlix dashboard   ' + desk)
+    if (process.platform === 'win32' && process.argv.includes('--open')) {
+      spawn('rundll32.exe', ['url.dll,FileProtocolHandler', desk], {
+        stdio: 'ignore',
+        windowsHide: true,
+      }).on('error', () => console.log('Open the address above in your browser.'))
+    }
+  })
+})
+process.on('exit', () => tunnel?.kill())
+for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => process.exit(0))

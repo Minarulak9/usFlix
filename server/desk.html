@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>UsFlix · Room controls</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #0e0d13;
+        color: #fff6fa;
+        font:
+          16px/1.45 system-ui,
+          sans-serif;
+      }
+      main {
+        width: min(100% - 48px, 940px);
+        margin: 28px auto;
+      }
+      header,
+      .row,
+      footer,
+      .logo {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .logo {
+        font-size: 26px;
+        letter-spacing: -1px;
+        font-weight: 750;
+      }
+      header span,
+      small {
+        color: #c7bfcd;
+        font-size: 14px;
+      }
+      .hero {
+        position: relative;
+        margin: 24px 0 30px;
+        padding: 48px 36px 28px;
+        border-radius: 24px;
+        background:
+          linear-gradient(90deg, #0f0a1ddd, transparent 75%),
+          linear-gradient(transparent 40%, #120c1c96),
+          url(/art) center 38% / cover;
+        background-size:
+          100% 100%,
+          100% 100%,
+          max(100%, 1420px) auto;
+        background-position:
+          center,
+          center,
+          center 36%;
+      }
+      h1 {
+        font: italic bold clamp(38px, 5vw, 56px)/1.06 Georgia;
+        margin: 10px 0 18px;
+        letter-spacing: -1px;
+      }
+      h2 {
+        font-size: 21px;
+        margin: 0;
+      }
+      p {
+        margin: 10px 0 18px;
+        color: #c7bfcd;
+      }
+      .hero p {
+        max-width: 370px;
+        color: white;
+        margin: 0 0 20px;
+      }
+      .hero b {
+        font-size: 12px;
+        letter-spacing: 1.7px;
+        color: #ff98b1;
+      }
+      button,
+      a {
+        cursor: pointer;
+        border: none;
+        color: #fceaf0;
+        font: 600 15px system-ui;
+        text-decoration: none;
+        background: #302936;
+        border-radius: 13px;
+        padding: 13px 18px;
+      }
+      button:hover,
+      a:hover {
+        filter: brightness(1.15);
+      }
+      button:disabled {
+        opacity: 0.7;
+      }
+      button.main {
+        background: #ff819e;
+        color: #210d19;
+      }
+      #status {
+        color: #ffb4c5;
+      }
+      #status:empty {
+        display: none;
+      }
+      section {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+      }
+      article {
+        border: 1px solid #362f3e;
+        border-radius: 20px;
+        background: #18151e;
+        padding: 24px;
+      }
+      article span {
+        font-size: 14px;
+        color: #91f4cf;
+      }
+      article small {
+        display: block;
+      }
+      article .row {
+        flex-wrap: wrap;
+      }
+      article p {
+        min-height: 46px;
+      }
+      #qr {
+        width: 184px;
+        max-width: 100%;
+        border-radius: 10px;
+      }
+      footer {
+        margin: 22px 0;
+      }
+      footer button,
+      .new {
+        color: #ff9db3;
+        background: transparent;
+        padding: 12px 0;
+      }
+      input {
+        background: #100d14;
+        color: white;
+        border: 0;
+        width: 100%;
+        font-size: 14px;
+        padding: 12px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 680px) {
+        main {
+          width: 92%;
+        }
+        .hero {
+          padding: 28px 24px;
+        }
+        section {
+          grid-template-columns: 1fr;
+        }
+        header span {
+          font-size: 12px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="logo">
+          <svg width="34" viewBox="0 0 32 32" fill="none" stroke="#ff7599" stroke-width="2.4">
+            <path d="M16 28 4 16C-4 6 9 -1 16 7 23 -1 36 6 28 16Z" />
+            <path d="M14 11 21 15 14 19Z" stroke-linejoin="round" stroke-width="1.7" /></svg
+          >UsFlix
+        </div>
+        <span>Room controls · This PC only</span>
+      </header>
+      <div class="hero">
+        <b id="mode">LOCAL PREVIEW</b>
+        <h1>Movie night<br />for two</h1>
+        <p id="description">
+          Open a temporary Cloudflare tunnel to connect both phones over different networks.
+        </p>
+        <button id="connect" class="main">Connect phones</button>
+      </div>
+      <p id="status" role="status"></p>
+      <section>
+        <article>
+          <div class="row">
+            <h2>Your seat</h2>
+            <span id="hostState"></span>
+          </div>
+          <p id="hostInfo">Open the host view in this browser to test locally.</p>
+          <img id="qr" hidden alt="Host invitation QR code" />
+          <div class="row">
+            <a id="host" target="_blank" rel="noreferrer">Open host view</a
+            ><button class="new" id="resetHost">New host link</button>
+          </div>
+        </article>
+        <article>
+          <div class="row">
+            <h2>Partner’s seat</h2>
+            <span id="guestState"></span>
+          </div>
+          <p id="guestInfo">
+            Paste this link in a private browser window on this PC to test the second seat.
+          </p>
+          <div class="row">
+            <button id="guest" class="main">Copy guest invite</button
+            ><button class="new" id="resetGuest">New guest link</button>
+          </div>
+          <input id="fallback" aria-label="Guest invite" readonly hidden />
+          <p>
+            Save the same movie on both phones first. Each viewer chooses their own copy and enables
+            playback. You start the countdown.
+          </p>
+          <small>Invitations are single-use and expire after one hour. Share only the guest link.</small>
+        </article>
+      </section>
+      <footer>
+        <small>Keep this PC awake and the server window open.</small><button id="end">End room</button>
+      </footer>
+    </main>
+    <script src="/desk.js"></script>
+  </body>
+</html>

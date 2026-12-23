@@ -38,3 +38,13 @@ export const ready = (s: State) =>
 export function rateFor(drift: number) {
   return Math.abs(drift) < 0.1 ? 1 : drift > 0 ? 1.03 : 0.97
 }
+export const TEXT_LIMIT = 500
+export const HISTORY_LIMIT = 100
+export const emojis = ['❤️', '😂', '😮', '🥰', '😘', '👏'] as const
+export type Emoji = (typeof emojis)[number]
+// The ID is the sender's role plus an ID made on their phone, so a retry is recognizable.
+export type Message = { id: string; role: Role; time: number; text: string; gif?: string }
+export type Draft = { id: string; text?: string; gif?: string }
+export type Log = { epoch: string; items: Message[] }
+export type Receipt = { message: Message } | { error: 'invalid' | 'busy' }
+export type Reaction = { role: Role; emoji: Emoji }

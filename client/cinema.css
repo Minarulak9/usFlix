@@ -249,7 +249,7 @@ a:focus-visible {
     animation: none;
   }
 }
-@media (orientation: landscape) and (max-height: 620px) {
+@media (orientation: landscape) and (max-height: 620px) and (min-width: 500px) {
   main:not(.wide) {
     padding: 0;
   }

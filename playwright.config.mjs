@@ -1,4 +1,15 @@
 import { defineConfig } from '@playwright/test'
+const server = (port) => ({
+  command: 'node dist/server/main.js',
+  url: 'http://127.0.0.1:' + port,
+  env: {
+    DESK_PORT: String(port),
+    ROOM_PORT: String(port + 1),
+    USFLIX_DB: ':memory:',
+    USFLIX_GIFS: 'data/test-gifs',
+  },
+  reuseExistingServer: false,
+})
 export default defineConfig({
   testDir: 'tests',
   testMatch: '**/*.spec.mjs',
@@ -10,10 +21,7 @@ export default defineConfig({
     channel: 'chrome',
     launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },
   },
-  webServer: {
-    command: 'node dist/server/main.js',
-    url: 'http://127.0.0.1:4210',
-    env: { DESK_PORT: '4210', ROOM_PORT: '4211', USFLIX_DB: ':memory:' },
-    reuseExistingServer: false,
-  },
+  // One room per server, so each spec gets its own and they can run side by side.
+  workers: 2,
+  webServer: [server(4210), server(4240)],
 })

@@ -1,41 +1,48 @@
 # UsFlix · Where to continue
 
-**Paused after Phase 2 on December 23, 2026.** The working application is on `main` at [305188e](https://github.com/Minarulak9/usFlix/commit/305188e5cbce666d6431d0bdad162e83dad9a4fd). The next development task is **Phase 3, starting with real-time text chat**. Actual iPhone Safari playback is still unverified.
-
-## Next session
-
-Open the folder containing this file. You can give Codex this prompt.
-
-> Read HANDOFF.md and sections 8 and 11 of PROJECT-PLAN.md. Continue Phase 3 from the existing two-phone player. Build and test text chat first, then emoji reactions, custom GIFs and quiet mode. Keep the same video element mounted and preserve synchronized playback and voice notes. Report the real iPhone test separately.
+**Phase 3 built on December 23, 2026.** Text chat, reactions, personal GIFs and quiet mode work in two desktop Chrome sessions. **Nothing has been verified on a real iPhone or Android phone yet.** Do the device test below before starting Phase 4.
 
 ## Start and verify
 
-Both test servers and the temporary public tunnel were stopped at handoff. Old invitations no longer work. Port 4180 was only used to test two versions side by side. The normal dashboard is [127.0.0.1:4170](http://127.0.0.1:4170).
-
-1. On this PC, double-click **Start UsFlix.cmd** for the existing build. For development, use the commands below instead. A fresh clone needs Node.js 24 LTS and `npm.cmd ci` first. See [setup and usage](README.md) for the optional tunnel client.
-2. To test locally, open the host link in a normal browser and the guest link in a private window. For two phones, choose **Connect phones** first, then scan the host QR and send the new guest invitation privately.
-3. Use identical downloaded MP4 files on both phones. Select a file, check picture and sound, confirm readiness and start the countdown from Android. Use **End room** when finished.
+The dashboard is [127.0.0.1:4170](http://127.0.0.1:4170). Double-click **Start UsFlix.cmd**, or use the commands below. After pulling new code, build first. See [setup and usage](README.md).
 
 ```powershell
-git status --short --branch
 npm.cmd test
-# Optional browser test with a small local H.264/AAC clip longer than 40 seconds
+# Browser tests, with a small local H.264/AAC clip longer than 40 seconds
 $env:USFLIX_MOVIE = 'C:\path\to\test.mp4'
 npm.cmd run test:phones
 npm.cmd start
 ```
 
-## What works and what needs checking
+Do not run the two test commands at the same time. Both rebuild `dist/`.
 
-- **Implemented.** Private host and guest invitations, local file comparison, sound preview, shared clock, play, pause, seek, break, landscape view, touch lock, local mute, voice notes, reconnection and SQLite resume. The PC dashboard accepts an optional title and external download link.
-- **Passed.** All seven server and persistence tests passed. The two-session Chrome test passed on rerun, including recording in both directions, rotation, recovery, file reselection and resuming in a new room. One earlier run stalled while preparing a voice note. Watch for recurrence on real devices.
-- **Open device test.** Windows WebKit played an MP4 over HTTP but rejected the same local file even outside UsFlix. The optional WebKit test verified recovery from the error and skipped playback. This does not establish iPhone behavior. Test Safari on a real iPhone with a fully downloaded file from Files, Android Chrome on another network, and sound in both directions. Check screen rotation, a phone interruption, reconnect, reselect after refresh and resume. Record the iOS version and any exact error. The 20-minute sync target and full movie session remain unverified.
+## Real phone test
 
-## Phase 3 build order
+Use identical fully downloaded MP4 files, Android Chrome and iPhone Safari on separate networks. Record the iOS version and any exact error.
 
-1. **Text chat.** Add typed messages in `shared/room.ts` and authenticated Socket.IO handlers in `server/main.ts`. Derive sender identity on the server. Bound message length and recent room history, acknowledge delivery, suppress duplicate retries and clear messages when the room ends or a seat changes. Keep chat out of playback state updates.
-2. **Phone interface.** Add a chat drawer to `client/Cinema.tsx` and controls in `client/Screen.tsx`. Reuse `client/Voice.tsx`. Preserve the local video and `client/player.ts` clock while the keyboard opens, the phone rotates or messages arrive. Follow the [approved mobile design](design/UsFlix-Mobile.png) and [current player](design/phase-2/cinema.png).
-3. **Reactions.** Add quick emoji and double-tap hearts without accidental seeks. Load personal GIFs from `media/gifs/`, validate them, preload favorites only and send asset IDs. Cap simultaneous animations. Quiet mode should hide overlays while keeping chat accessible. Respect reduced motion.
-4. **Acceptance.** Extend `tests/playback.spec.mjs` and server tests for two-way messages, reconnect without duplicates, microphone denial, quiet mode, GIF loading, cleanup and uninterrupted playback. Keep the existing suite passing. Update the README and commit the verified changes.
+- [ ] **Playback on iPhone.** Choose a file from Files, check picture and sound, play, pause, seek, lock the screen, take a call, reload, reselect and resume. Windows WebKit rejected local MP4 files even outside UsFlix, which says nothing about iPhone.
+- [ ] **Keyboard on iPhone.** Open chat in portrait and landscape and type during the movie. The composer should sit above the keyboard with the movie still visible and playing. Desktop tests only simulate a smaller screen.
+- [ ] **Voice notes.** Record and listen both ways during the movie. Safari may interrupt the movie sound. One early Phase 2 run stalled while preparing a note. Watch for it.
+- [ ] **Double-tap heart.** It should not zoom, seek or show the timeline under the second tap.
+- [ ] **GIFs.** Send several real GIFs during a 1080p movie and watch for stutter or heating.
+- [ ] **Sync.** Complete the 20-minute sync target and one full movie. Both remain unverified.
 
-Keep movie transfer separate from UsFlix. Do not commit personal media, local databases, temporary invitations or tunnel binaries. No subtitles or live calls are planned. The private surprise editor is Phase 4. See the [full plan](PROJECT-PLAN.md) for the remaining milestones.
+## How conversation works
+
+- `server/chat.ts` keeps messages in memory, separate from the movie clock. Message IDs combine the sender role with an ID made on the phone, so retries post once. A new `epoch` marks a cleared conversation.
+- `server/gifs.ts` checks `media/gifs/` and gives phones content hashes instead of file names. `USFLIX_GIFS` points tests at another folder.
+- `client/conversation.ts` holds the unsent messages and sends them one at a time. `client/Chat.tsx` is the drawer. `client/Reactions.tsx` limits and removes the floating items.
+- Chat and reactions have their own rate limits, so they cannot block pause or seek.
+- Opening chat changes only CSS around the video in `client/chat.css`. Never move the `<video>` element in the React tree.
+- One tap on the movie waits 300 ms before showing controls so the second tap of a heart cannot land on the timeline.
+
+## Phase 4 · Surprises
+
+Follow section 9 of the [plan](PROJECT-PLAN.md) and the third screen of the [mobile design](design/UsFlix-Mobile.png).
+
+1. **Server first.** Store host drafts in SQLite and photos in `media/surprises/`. Reject every surprise request from the guest seat, and send content only at the reveal.
+2. **Trigger from the shared movie position.** Fire once, hold while paused or while a phone is offline, do not repeat on rewind, and skip events crossed by a forward seek.
+3. **Host editor.** Preview, send now, schedule, edit and cancel hearts, a letter and a photo.
+4. **Guest reveal.** Dismissible, still under reduced motion, and a discreet pending sign in quiet mode.
+
+Do not commit personal media, databases, invitations or tunnel binaries. No subtitles or live calls are planned.

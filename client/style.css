@@ -351,7 +351,7 @@ audio {
     padding-inline: 6px;
   }
 }
-@media (orientation: landscape) and (max-height: 520px) {
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 500px) {
   main:not(.wide) {
     padding: 0;
   }

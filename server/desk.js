@@ -15,6 +15,11 @@ async function refresh() {
       el('download').value = d.details.download
     }
     el('status').textContent = d.status
+    el('gifs').textContent =
+      (d.gifs.ready
+        ? d.gifs.ready + (d.gifs.ready === 1 ? ' GIF' : ' GIFs') + ' ready to share.'
+        : 'No GIFs yet. Add .gif files to media/gifs in the project folder.') +
+      (d.gifs.skipped.length ? ' Skipped: ' + d.gifs.skipped.join(', ') + '.' : '')
     running = d.running
     el('connect').hidden = d.running
     el('mode').textContent = d.remote ? 'REMOTE ROOM' : d.running ? 'CONNECTING' : 'LOCAL PREVIEW'
@@ -65,8 +70,8 @@ async function action(cmd) {
     cmd !== 'connect' &&
     !confirm(
       cmd === 'end'
-        ? 'Disconnect both viewers, stop the tunnel and clear all voice notes?'
-        : 'Revoke this seat, clear voice notes and issue a new link?',
+        ? 'Disconnect both viewers, stop the tunnel and clear all messages and voice notes?'
+        : 'Revoke this seat, clear messages and voice notes and issue a new link?',
     )
   )
     return

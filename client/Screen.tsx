@@ -10,11 +10,14 @@ import {
   Pause,
   Play,
   Microphone,
+  ChatCircle,
+  Smiley,
   SpeakerHigh,
   SpeakerSlash,
   CheckCircle,
 } from '@phosphor-icons/react'
-import type { Role, Seat, Command } from '../shared/room'
+import type { Role, Seat, Command, Emoji } from '../shared/room'
+import { QuickEmoji } from './Reactions'
 
 export const time = (n: number) =>
   [Math.floor(n / 3600), Math.floor(n / 60) % 60, Math.floor(n) % 60]
@@ -86,6 +89,9 @@ export function Controls({
   command,
   unread,
   voice,
+  unreadChat,
+  chat,
+  react,
   reveal,
 }: {
   playing: boolean
@@ -102,9 +108,13 @@ export function Controls({
   command: (name: Command['action'], pos?: number) => void
   unread: boolean
   voice: () => void
+  unreadChat: boolean
+  chat: () => void
+  react: (e: Emoji) => void
   reveal: () => void
 }) {
   const [scrub, drag] = useState<number>()
+  const [reacting, openReact] = useState(false)
   const at = scrub ?? elapsed
   function seek(n: number) {
     command('seek', n)
@@ -179,12 +189,30 @@ export function Controls({
         <button aria-label={muted ? 'Unmute movie' : 'Mute movie'} onClick={mute}>
           {muted ? <SpeakerSlash /> : <SpeakerHigh />}
         </button>
+        <button
+          className="toggleChat"
+          aria-label={unreadChat ? 'Open chat, new message' : 'Open chat'}
+          onClick={chat}
+        >
+          <ChatCircle />
+          {unreadChat && <i />}
+        </button>
+        {full && (
+          <button
+            className="toggleReact"
+            aria-label="Reactions"
+            aria-expanded={reacting}
+            onClick={() => openReact(!reacting)}
+          >
+            <Smiley />
+          </button>
+        )}
         <button className="voice" aria-label="Voice notes" onClick={voice}>
           <Microphone />
           {unread && <i />}
         </button>
         {full && (
-          <button aria-label="Lock controls" onClick={() => setLock(true)}>
+          <button className="lock" aria-label="Lock controls" onClick={() => setLock(true)}>
             <LockSimple />
           </button>
         )}
@@ -198,6 +226,7 @@ export function Controls({
           {full ? <ArrowsIn /> : <ArrowsOut />}
         </button>
       </div>
+      {full && reacting && <QuickEmoji react={react} disabled={!online} />}
       {full && (
         <button
           className="break"

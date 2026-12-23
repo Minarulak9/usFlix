@@ -7,7 +7,18 @@ import QRCode from 'qrcode'
 import { Server, type Socket } from 'socket.io'
 import { Room } from './timeline.js'
 import { History } from './history.js'
-import { roles, ready, position, type Role, type Note } from '../shared/room.js'
+import { Chat, bucket } from './chat.js'
+import { Gifs } from './gifs.js'
+import {
+  roles,
+  emojis,
+  ready,
+  position,
+  type Role,
+  type Note,
+  type Receipt,
+  type Reaction,
+} from '../shared/room.js'
 
 const port = Number(process.env.ROOM_PORT || 4171),
   admin = Number(process.env.DESK_PORT || 4170)
@@ -27,6 +38,8 @@ let room = new Room(),
   tunnel: ChildProcess | undefined,
   status = ''
 const clips = new Map<string, { meta: Note; bytes: Buffer }>()
+const gifs = new Gifs(process.env.USFLIX_GIFS)
+const chat = new Chat(gifs.has)
 const notes = () => [...clips.values()].map((v) => v.meta)
 const app = express(),
   consoleApp = express(),
@@ -128,6 +141,18 @@ app.post(
     res.json(meta)
   },
 )
+app.get('/api/gifs', async (req, res) => {
+  if (!who(req)) return res.sendStatus(401)
+  await gifs.scan()
+  res.json(gifs.ids)
+})
+app.get('/api/gifs/:id', async (req, res) => {
+  const bytes = who(req) ? await gifs.load(req.params.id) : null
+  if (!bytes) return res.sendStatus(404)
+  // The ID is a content hash, so a preloaded copy can be reused for the evening.
+  res.set('Cache-Control', 'private, max-age=14400')
+  res.type('image/gif').send(bytes)
+})
 app.use(express.static('dist/site'))
 io.use((s, next) => {
   const role = who(s.request)
@@ -150,10 +175,18 @@ io.on('connection', (s) => {
   }
   seat.online = true
   s.emit('notes', notes())
+  s.emit('messages', chat.log)
   publish()
   let allowance = 60,
     window = Date.now()
-  s.use((_, next) => {
+  // Conversation has its own limits so tapping hearts cannot crowd out a pause.
+  const mayChat = bucket(20),
+    mayReact = bucket(20)
+  s.use(([event], next) => {
+    if (event === 'chat' || event === 'react') {
+      if (access[role].socket === s) next()
+      return
+    }
     if (Date.now() - window > 5000) {
       allowance = 60
       window = Date.now()
@@ -162,6 +195,21 @@ io.on('connection', (s) => {
   })
   s.on('time', (ack) => {
     if (typeof ack === 'function') ack(Date.now())
+  })
+  s.on('chat', (draft, ack) => {
+    const reply = (receipt: Receipt) => {
+      if (typeof ack === 'function') ack(receipt)
+    }
+    if (!mayChat()) return reply({ error: 'busy' })
+    const result = chat.add(role, draft)
+    if (!result) return reply({ error: 'invalid' })
+    if (result.fresh) io.emit('message', result.message)
+    reply({ message: result.message })
+  })
+  s.on('react', (emoji) => {
+    if (!emojis.includes(emoji) || !mayReact()) return
+    const reaction: Reaction = { role, emoji }
+    s.broadcast.emit('reaction', reaction)
   })
   s.on('checking', (checking) => {
     if (typeof checking !== 'boolean') return
@@ -224,6 +272,7 @@ function reset(keepDetails = false) {
   room = new Room()
   if (keepDetails) room.state.details = info
   clips.clear()
+  chat.clear()
 }
 function closeTunnel() {
   const current = tunnel
@@ -277,6 +326,7 @@ consoleApp.get('/room', async (_, res: Response) => {
   const link = (r: Role) =>
     access[r].invite && Date.now() < access[r].expires ? base + '/#' + access[r].invite : ''
   const host = link('host')
+  await gifs.scan()
   res.json({
     remote,
     host,
@@ -285,6 +335,7 @@ consoleApp.get('/room', async (_, res: Response) => {
     running: !!tunnel,
     seats: room.state.seats,
     details: room.state.details,
+    gifs: { ready: gifs.ids.length, skipped: gifs.skipped.slice(0, 5) },
     qr: host && remote ? await QRCode.toDataURL(host, { margin: 2, width: 232 }) : '',
   })
 })
@@ -324,7 +375,9 @@ consoleApp.post('/action/:cmd', (req, res) => {
     history.save(room.state)
     invalidate(action)
     clips.clear()
+    chat.clear()
     io.emit('notes', [])
+    io.emit('messages', chat.log)
     publish()
   } else return res.sendStatus(400)
   res.sendStatus(204)

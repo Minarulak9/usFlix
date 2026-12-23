@@ -1,19 +1,32 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Play,
   FileVideo,
   DownloadSimple,
   Check,
   Microphone,
+  ChatCircle,
   SpeakerHigh,
   ArrowsOut,
   ArrowCounterClockwise,
   Stop,
   FilmStrip,
 } from '@phosphor-icons/react'
-import { matches, ready, other, type Role, type Note, type State } from '../shared/room'
+import {
+  matches,
+  ready,
+  other,
+  type Emoji,
+  type Message,
+  type Note,
+  type Role,
+  type State,
+} from '../shared/room'
 import { Player, inspect } from './player'
 import { Voice } from './Voice'
+import { Chat } from './Chat'
+import { Conversation, type Entry } from './conversation'
+import { Floats, QuickEmoji, gifUrl, useFloats } from './Reactions'
 import { Controls, time, SeatRow, useWakeLock } from './Screen'
 
 export function Brand() {
@@ -48,6 +61,21 @@ export function Cinema({ role }: { role: Role }) {
   const [preview, previewMode] = useState<'off' | 'starting' | 'playing' | 'checked'>('off')
   const [rtt, latency] = useState<number>(),
     [resolution, quality] = useState(0)
+  const talk = useRef<Conversation | null>(null),
+    draft = useRef(''),
+    lastTap = useRef<{ at: number; x: number; y: number } | null>(null),
+    tapTimer = useRef<number>(0),
+    toastTimer = useRef<number>(0)
+  const [chatting, chat] = useState(false),
+    [entries, setEntries] = useState<Entry[]>([]),
+    [read, markRead] = useState(''),
+    [toast, setToast] = useState<Message | null>(null),
+    [gifs, setGifs] = useState<string[]>([]),
+    [quiet, setQuietState] = useState(() => localStorage.getItem('usflix-quiet') === '1')
+  const { floats, add: float, clear: clearFloats } = useFloats()
+  // Socket callbacks outlive a render, so they read the current view from here.
+  const view = useRef({ chatting, quiet })
+  view.current = { chatting, quiet }
   const url = useRef(''),
     hide = useRef<number>(0),
     timeout = useRef<number>(0)
@@ -60,6 +88,9 @@ export function Cinema({ role }: { role: Role }) {
   const playing = !!c?.playing,
     started = !!c?.started
   const unread = notes.filter((n) => n.role !== role).at(-1)?.id || ''
+  const newest = entries.filter((m) => m.role !== role).at(-1)?.id || ''
+  const unreadChat = !!newest && newest !== read,
+    unreadNote = !!unread && unread !== seen
   const duration = me?.file?.duration || 0
   const p = () => controller.current!
   const active = !!(loaded && started && me?.ready && !different)
@@ -85,8 +116,28 @@ export function Cinema({ role }: { role: Role }) {
       latency,
       previewMode,
     ))
+    const conversation = (talk.current = new Conversation(
+      player.socket,
+      role,
+      setEntries,
+      (m) => {
+        if (view.current.quiet) return
+        if (m.gif) float({ gif: m.gif })
+        else if (m.role !== role && !view.current.chatting) {
+          setToast(m)
+          clearTimeout(toastTimer.current)
+          toastTimer.current = window.setTimeout(() => setToast(null), 5000)
+        }
+      },
+      (r) => {
+        if (!view.current.quiet) float({ emoji: r.emoji })
+      },
+    ))
     return () => {
+      conversation.close()
       player.close()
+      clearTimeout(tapTimer.current)
+      clearTimeout(toastTimer.current)
       URL.revokeObjectURL(url.current)
       clearTimeout(hide.current)
       clearTimeout(timeout.current)
@@ -113,7 +164,10 @@ export function Cinema({ role }: { role: Role }) {
       expand(false)
       return
     }
-    const media = window.matchMedia('(orientation: landscape) and (max-height: 620px)')
+    const media = window.matchMedia(
+      // The minimum width keeps an open portrait keyboard from looking like a rotation.
+      '(orientation: landscape) and (max-height: 620px) and (min-width: 500px)',
+    )
     function orient() {
       if (media.matches) expand(true)
     }
@@ -126,13 +180,77 @@ export function Cinema({ role }: { role: Role }) {
   }, [open, unread])
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (open || !wide || e.key !== 'Escape') return
-      if (locked) lock(false)
+      if (open || e.key !== 'Escape') return
+      if (chatting) chat(false)
+      else if (!wide) return
+      else if (locked) lock(false)
       else expand(false)
     }
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
-  }, [open, wide, locked])
+  }, [open, wide, locked, chatting])
+  useEffect(() => {
+    if (chatting) {
+      markRead(newest)
+      mark(unread)
+      setToast(null)
+    }
+  }, [chatting, newest, unread])
+  const loadGifs = useCallback(() => {
+    fetch('/api/gifs')
+      .then((r) => (r.ok ? r.json() : []))
+      .then(setGifs)
+      .catch(() => {
+        /* The movie and chat work without GIFs. The tray asks again when opened. */
+      })
+  }, [])
+  useEffect(() => {
+    if (online) loadGifs()
+  }, [online])
+  const favorites = gifs.slice(0, 6).join()
+  useEffect(() => {
+    if (!favorites) return
+    const timer = setTimeout(() => {
+      for (const id of favorites.split(',')) new Image().src = gifUrl(id)
+    }, 1500)
+    return () => clearTimeout(timer)
+  }, [favorites])
+  const setQuiet = useCallback((value: boolean) => {
+    localStorage.setItem('usflix-quiet', value ? '1' : '0')
+    setQuietState(value)
+    if (value) {
+      clearFloats()
+      setToast(null)
+    }
+  }, [])
+  const react = useCallback((emoji: Emoji) => {
+    if (talk.current?.react(emoji) && !view.current.quiet) float({ emoji })
+  }, [])
+  const send = useCallback((content: { text?: string; gif?: string }) => talk.current!.send(content), [])
+  const retry = useCallback((id: string) => talk.current!.retry(id), [])
+  const discard = useCallback((id: string) => talk.current!.discard(id), [])
+  const record = useCallback(() => voice(true), [])
+  const closeChat = useCallback(() => chat(false), [])
+  // Wait before acting on one tap. Showing the controls at once would put the timeline
+  // under the second tap of a heart and move the movie.
+  function tap(e: { timeStamp: number; clientX: number; clientY: number }) {
+    const last = lastTap.current
+    clearTimeout(tapTimer.current)
+    if (
+      active &&
+      !locked &&
+      last &&
+      e.timeStamp - last.at < 300 &&
+      Math.hypot(e.clientX - last.x, e.clientY - last.y) < 60
+    ) {
+      lastTap.current = null
+      react('❤️')
+      return
+    }
+    lastTap.current = { at: e.timeStamp, x: e.clientX, y: e.clientY }
+    const hideNow = visible && playing && !locked
+    tapTimer.current = window.setTimeout(() => (hideNow ? show(false) : reveal()), 300)
+  }
   function choose(f: File) {
     p().reset()
     expand(false)
@@ -205,7 +323,7 @@ export function Cinema({ role }: { role: Role }) {
   const mode = active || testing
   const disabled = !online || checking
   return (
-    <main className={wide ? 'wide' : ''}>
+    <main className={(wide ? 'wide ' : '') + (chatting ? 'chatting' : '')}>
       <section className={'card room ' + (mode ? 'selected' : '')}>
         <input
           ref={input}
@@ -233,10 +351,7 @@ export function Cinema({ role }: { role: Role }) {
             hidden={!name}
             className={mode ? '' : 'standby'}
             onTimeUpdate={(e) => tick(e.currentTarget.currentTime)}
-            onClick={() => {
-              if (visible && playing && !locked) show(false)
-              else reveal()
-            }}
+            onClick={tap}
           />
           <header className="row justify-between">
             <Brand />
@@ -264,7 +379,16 @@ export function Cinema({ role }: { role: Role }) {
               {countdown}
             </div>
           )}
-          {wide && hint && <div className="notice">{hint}</div>}
+          {!quiet && <Floats floats={floats} />}
+          <div aria-live="polite">
+            {toast && !quiet && !chatting && (
+              <div className="toast" key={toast.id}>
+                <div className={'avatar ' + toast.role} aria-hidden="true" />
+                <p>{toast.text}</p>
+              </div>
+            )}
+          </div>
+          {(wide || chatting) && hint && <div className="notice">{hint}</div>}
           {preview === 'playing' && (
             <button className="stopPreview" onClick={() => p().finishPreview()}>
               <Stop weight="fill" />
@@ -291,8 +415,14 @@ export function Cinema({ role }: { role: Role }) {
                 p().command(action, pos)
                 reveal()
               }}
-              unread={unread !== seen}
+              unread={unreadNote}
               voice={() => voice(true)}
+              unreadChat={unreadChat}
+              chat={() => chat(true)}
+              react={(e) => {
+                react(e)
+                reveal()
+              }}
               reveal={reveal}
             />
           )}
@@ -383,16 +513,19 @@ export function Cinema({ role }: { role: Role }) {
                 ))}
             </>
           ) : (
-            <button
-              className="main"
-              onClick={() => {
-                expand(true)
-                reveal()
-              }}
-            >
-              <ArrowsOut />
-              Cinema view
-            </button>
+            <>
+              <QuickEmoji react={react} disabled={!online} />
+              <button
+                className="main"
+                onClick={() => {
+                  expand(true)
+                  reveal()
+                }}
+              >
+                <ArrowsOut />
+                Cinema view
+              </button>
+            </>
           )}
           <footer className="row justify-between">
             {loaded && (
@@ -401,9 +534,13 @@ export function Cinema({ role }: { role: Role }) {
                 Change file
               </button>
             )}
+            <button onClick={() => chat(true)} disabled={testing}>
+              <ChatCircle />
+              {unreadChat ? 'New message' : 'Chat'}
+            </button>
             <button onClick={() => voice(true)} disabled={!online || testing}>
               <Microphone />
-              {unread !== seen ? 'New voice note' : 'Voice notes'}
+              {unreadNote ? 'New voice note' : 'Voice notes'}
             </button>
           </footer>
           {online && rtt !== undefined && (
@@ -413,6 +550,25 @@ export function Cinema({ role }: { role: Role }) {
             </div>
           )}
         </div>
+        {chatting && (
+          <Chat
+            role={role}
+            entries={entries}
+            notes={notes}
+            gifs={gifs}
+            online={online}
+            quiet={quiet}
+            draft={draft}
+            setQuiet={setQuiet}
+            send={send}
+            retry={retry}
+            discard={discard}
+            react={react}
+            loadGifs={loadGifs}
+            record={record}
+            close={closeChat}
+          />
+        )}
         {open && (
           <Voice
             role={role}

@@ -24,5 +24,5 @@ export default defineConfig({
   },
   // One room per server, so each spec gets its own and they can run side by side.
   workers: 3,
-  webServer: [server(4210), server(4240), server(4260)],
+  webServer: [server(4210), server(4240), server(4260), server(4280)],
 })

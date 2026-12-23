@@ -29,7 +29,15 @@ export function GiftDialog({ gift, close }: { gift: Gift; close: () => void }) {
   )
 }
 // The guest's reveal and the host's preview are the same component.
-export function Reveal({ gift, close }: { gift: Gift; close: () => void }) {
+export function Reveal({
+  gift,
+  close,
+  reading,
+}: {
+  gift: Gift
+  close: () => void
+  reading?: () => void
+}) {
   const [opened, open] = useState(false)
   useEffect(() => {
     if (gift.kind !== 'hearts') return
@@ -70,7 +78,13 @@ export function Reveal({ gift, close }: { gift: Gift; close: () => void }) {
   return (
     <div className="reveal">
       <div className={'giftCard ' + gift.kind} role="status">
-        <button className="openGift" onClick={() => open(true)}>
+        <button
+          className="openGift"
+          onClick={() => {
+            open(true)
+            reading?.()
+          }}
+        >
           {gift.photo ? <img src={photoUrl(gift.photo)} alt="" /> : <EnvelopeSimple weight="fill" />}
           <span>{gift.kind === 'letter' ? 'A letter for you' : gift.text || 'A photo for you'}</span>
         </button>
@@ -79,8 +93,27 @@ export function Reveal({ gift, close }: { gift: Gift; close: () => void }) {
     </div>
   )
 }
+// The newest gift goes in front, because it may be timed to this scene. Unopened ones
+// return after it closes. A letter being read stays put.
+export function arrange(all: Gift[], gift: Gift, reading: string, quiet: boolean) {
+  const [front, ...rest] = all
+  if (!front) return [gift]
+  if (front.id === reading) return [front, gift, ...rest]
+  // A heart shower already on screen has been seen, so it does not play again.
+  return front.kind === 'hearts' && !quiet ? [gift, ...rest] : [gift, ...all]
+}
 // Quiet mode shows only a small button until the guest chooses to look.
-export function GiftLayer({ gift, quiet, close }: { gift: Gift; quiet: boolean; close: () => void }) {
+export function GiftLayer({
+  gift,
+  quiet,
+  close,
+  reading,
+}: {
+  gift: Gift
+  quiet: boolean
+  close: () => void
+  reading: () => void
+}) {
   const [peek, look] = useState(false)
   if (quiet && !peek)
     return (
@@ -88,7 +121,7 @@ export function GiftLayer({ gift, quiet, close }: { gift: Gift; quiet: boolean; 
         <GiftIcon weight="fill" />
       </button>
     )
-  return <Reveal gift={gift} close={close} />
+  return <Reveal gift={gift} close={close} reading={reading} />
 }
 export function Keepsake({ gift }: { gift: Gift }) {
   const [opened, open] = useState(false)

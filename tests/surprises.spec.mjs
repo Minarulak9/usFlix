@@ -1,30 +1,14 @@
 import { test, expect } from '@playwright/test'
+import { join, press } from './helpers.mjs'
 
 const desk = 'http://127.0.0.1:4260'
 const movie = process.env.USFLIX_MOVIE
 const end = (request) => request.post(desk + '/action/end', { headers: { origin: desk } })
 test.beforeEach(({ request }) => end(request))
 test.afterEach(({ request }) => end(request))
-const press = (p, name) => p.getByRole('button', { name, exact: true }).first().click()
 const shot = async (p, n) => {
   if (process.env.USFLIX_SHOTS) await p.screenshot({ path: process.env.USFLIX_SHOTS + '/' + n + '.png' })
 }
-async function join(browser, link, options = {}) {
-  const context = await browser.newContext({
-    viewport: { width: 375, height: 760 },
-    isMobile: true,
-    hasTouch: true,
-    ...options,
-  })
-  const page = await context.newPage()
-  page.errors = []
-  page.on('pageerror', (e) => page.errors.push(e.message))
-  await page.goto(link)
-  await page.getByText('Join room').click()
-  await expect(page.getByText('Choose local file')).toBeEnabled()
-  return page
-}
-
 test('scheduled and instant surprises appear without disturbing the movie', async ({
   browser,
   request,
@@ -150,31 +134,4 @@ test('scheduled and instant surprises appear without disturbing the movie', asyn
   await press(b, 'Close')
   expect([...a.errors, ...b.errors]).toEqual([])
   await Promise.all([a.context().close(), b.context().close()])
-})
-
-test('reduced motion shows a still surprise and drafts survive the room ending', async ({
-  browser,
-  request,
-}) => {
-  const first = await (await request.get(desk + '/room')).json()
-  const a = await join(browser, first.host),
-    b = await join(browser, first.guest, { reducedMotion: 'reduce' })
-  await press(a, 'Surprises')
-  await press(a, 'Letter')
-  await a.getByRole('textbox').fill('For next time')
-  await press(a, 'Save for later')
-  await expect(a.locator('.planRow')).toContainText('Saved')
-  await press(a, 'Hearts')
-  await press(a, 'Send now')
-  await expect(b.locator('.shower span').first()).toHaveCSS('animation-name', 'none')
-  await expect(b.locator('.reveal')).toHaveCount(0, { timeout: 9000 })
-  await Promise.all([a.context().close(), b.context().close()])
-  await end(request)
-  const again = await join(browser, (await (await request.get(desk + '/room')).json()).host)
-  await press(again, 'Surprises')
-  await expect(again.locator('.planRow')).toHaveCount(1)
-  await again.getByText('For next time').click()
-  await press(again, 'Delete')
-  await expect(again.locator('.planRow')).toHaveCount(0)
-  await again.context().close()
 })

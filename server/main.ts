@@ -310,9 +310,11 @@ setInterval(() => {
   surprises.pump({ online: room.state.seats.guest.online, ready: ready(room.state) }, (gift, done) => {
     const guest = access.guest.socket
     if (!guest) return done(false)
-    guest.timeout(5000).emit('gift', gift, (err: unknown) => {
-      done(!err)
-      if (!err) io.emit('gifts', surprises.released)
+    guest.timeout(5000).emit('gift', gift, (err: unknown, shown?: boolean) => {
+      // A hidden page declines at once, so the host can still cancel between offers.
+      const ok = !err && shown !== false
+      done(ok)
+      if (ok) io.emit('gifts', surprises.released)
     })
   })
   if (c.playing && position(c, Date.now()) >= room.duration()) {

@@ -28,7 +28,7 @@ import {
 import { Player, inspect } from './player'
 import { Voice } from './Voice'
 import { Chat } from './Chat'
-import { GiftLayer } from './Gifts'
+import { GiftLayer, arrange } from './Gifts'
 import { Planner } from './Surprises'
 import { Conversation, type Entry } from './conversation'
 import { Floats, GIF_PAGE, QuickEmoji, gifUrl, useFloats } from './Reactions'
@@ -77,6 +77,7 @@ export function Cinema({ role }: { role: Role }) {
   const [plans, setPlans] = useState<Surprise[]>([]),
     [gifts, setGifts] = useState<Gift[]>([]),
     [reveals, setReveals] = useState<Gift[]>([])
+  const reading = useRef('')
   const [skippedSeen, noteSkipped] = useState(0)
   const [entries, setEntries] = useState<Entry[]>([]),
     [read, markRead] = useState(''),
@@ -147,14 +148,16 @@ export function Cinema({ role }: { role: Role }) {
     const shown = new Set<string>()
     player.socket.on('surprises', setPlans)
     player.socket.on('gifts', setGifts)
-    player.socket.on('gift', (gift: Gift, received?: () => void) => {
+    player.socket.on('gift', (gift: Gift, received?: (shown: boolean) => void) => {
       // Stay silent while the page is hidden. The server offers the gift again.
-      if (document.hidden) return
+      if (document.hidden) return received?.(false)
       if (!shown.has(gift.id)) {
         shown.add(gift.id)
-        setReveals((all) => [...all, gift])
+        const { quiet } = view.current,
+          current = reading.current
+        setReveals((all) => arrange(all, gift, current, quiet))
       }
-      received?.()
+      received?.(true)
     })
     player.socket.on('disconnect', (reason) => {
       if (reason !== 'io server disconnect') return
@@ -442,7 +445,14 @@ export function Cinema({ role }: { role: Role }) {
               key={reveals[0].id}
               gift={reveals[0]}
               quiet={quiet}
-              close={() => setReveals((all) => all.slice(1))}
+              reading={() => {
+                reading.current = reveals[0].id
+              }}
+              close={() => {
+                const { id } = reveals[0]
+                reading.current = ''
+                setReveals((all) => all.filter((g) => g.id !== id))
+              }}
             />
           )}
           {(wide || !!panel) && hint && <div className="notice">{hint}</div>}

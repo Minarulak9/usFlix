@@ -71,6 +71,12 @@ Do not run two of these at the same time. They rebuild `dist/` or need the whole
 - One reaction is one message and shows six emojis. Holding sends two messages each second, below the server's limit of 20 in five seconds.
 - Letters use the Caveat font (OFL-1.1). It is loaded only when a letter opens, 51 kB, once for each device. Letters in other scripts, such as Bengali, use the font of the device.
 
+## License texts
+
+- `LICENSE.txt` holds the terms for UsFlix. A lawyer has not read it.
+- `tools/notices.mjs` writes `THIRD-PARTY-NOTICES.txt` for each build, from the parts themselves. The build stops when a part has no text. `tools/licenses/` holds the few texts that do not come with their part.
+- The ngrok program file contains more Rust parts, which ngrok does not list. Whether ngrok allows public distribution with hosts' own accounts is still open. The question to send is in `lab/RESULTS.md`.
+
 ## First test of the Windows app
 
 - [ ] `UsFlix.exe` opens the dashboard without a console window. Choosing a movie shows the Windows file window in front.

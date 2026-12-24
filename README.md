@@ -139,3 +139,11 @@ The [ready screen](design/phase-2/ready.png), [landscape controls](design/phase-
 | `data/` | Local database and runtime files |
 
 Keep movie files outside the project.
+
+## Creator and license
+
+Created by **Minarul Hoque**. © 2026 Minarul Hoque. All rights reserved.
+
+UsFlix is free for personal, non-commercial use. Selling it, offering it as part of a paid product or service, or publishing your own version needs written permission. See [LICENSE.txt](LICENSE.txt).
+
+Parts by others keep their own licenses. `npm.cmd run app` collects their full texts in `THIRD-PARTY-NOTICES.txt`, next to `UsFlix.exe`.

@@ -1,0 +1,49 @@
+UsFlix
+Created by Minarul Hoque
+Copyright (c) 2026 Minarul Hoque. All rights reserved.
+
+Free for personal, non-commercial use.
+
+
+YOU MAY, at no charge
+
+- install and use UsFlix on your own devices,
+- host private movie nights and invite friends,
+- share the official download link and your room invitations.
+
+
+YOU NEED WRITTEN PERMISSION from the creator to
+
+- sell UsFlix, or access to it,
+- offer it as part of a paid product or service,
+- publish changed or renamed versions, or your own copies of the download.
+
+Naming the creator does not replace this permission.
+
+
+PLEASE ALWAYS
+
+- keep the creator's name and this text with the app,
+- do not claim that you made UsFlix, and do not present another version as the
+  official one.
+
+
+WHAT THIS LICENSE DOES NOT COVER
+
+- Parts made by others. They keep their own licenses, which are listed in
+  THIRD-PARTY-NOTICES.txt. Nothing here limits the rights they give you.
+- Movies, photos and messages. They belong to their owners. UsFlix gives nobody
+  the right to share a movie that they may not share.
+- ngrok. Hosts use their own ngrok account, under the terms of ngrok.
+- Rights that the law gives you and that cannot be taken away.
+
+
+NO WARRANTY
+
+UsFlix is provided "as is", without warranty of any kind. As far as the law
+allows, the creator is not liable for any damage that comes from using it.
+
+
+QUESTIONS AND PERMISSION
+
+https://github.com/Minarulak9/usFlix

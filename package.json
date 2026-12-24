@@ -2,6 +2,8 @@
   "name": "usflix",
   "version": "0.1.0",
   "private": true,
+  "author": "Minarul Hoque",
+  "license": "SEE LICENSE IN LICENSE.txt",
   "type": "module",
   "engines": {
     "node": ">=22.13"

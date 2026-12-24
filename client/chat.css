@@ -40,8 +40,7 @@ main.chatting .frame video:not(.standby) {
 .chatting .toggleChat,
 .chatting .toggleReact,
 .chatting .lock,
-.chatting .controls .break,
-.chatting .pair {
+.chatting .controls .extras {
   display: none;
 }
 .chat {

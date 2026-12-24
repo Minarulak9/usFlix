@@ -1,0 +1,287 @@
+import { useEffect, useState } from 'react'
+import { WarningCircle } from '@phosphor-icons/react'
+import type { DeskView } from '../shared/desk'
+import type { Settings } from '../shared/room'
+import { Button, Copy, Toggle } from './parts'
+import { act, ask, now, post } from './room'
+import { ending, explain, invitation } from './words'
+
+const refusedKey = (view: DeskView) => !view.running && /not accept your key/.test(view.status)
+
+export function KeyForm({ look, done }: { look?: 'main'; done?: () => void }) {
+  const [key, setKey] = useState(''),
+    [problem, setProblem] = useState('')
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault()
+        // An empty key would mean "forget the key".
+        if (!key.trim()) return setProblem('Paste your ngrok key first.')
+        const { ok, error } = await post('/key', { key })
+        setKey('')
+        if (ok) return done?.()
+        setProblem(
+          error === 'invalid'
+            ? 'That does not look like an ngrok key. Copy it again and paste it here.'
+            : explain(error),
+        )
+      }}
+    >
+      <ol>
+        <li>
+          Open{' '}
+          <a
+            href="https://dashboard.ngrok.com/get-started/your-authtoken"
+            target="_blank"
+            rel="noreferrer"
+          >
+            your ngrok key page
+          </a>{' '}
+          and sign in. The account is free.
+        </li>
+        <li>Copy the key under “Your Authtoken”.</li>
+        <li>Paste it here.</li>
+      </ol>
+      <label className="field">
+        Your ngrok key
+        <input
+          type="password"
+          value={key}
+          onChange={(e) => setKey(e.target.value)}
+          autoComplete="off"
+          spellCheck={false}
+          aria-describedby="keyProblem keyHint"
+          aria-invalid={!!problem}
+        />
+      </label>
+      <p id="keyProblem" className="problem" role="alert">
+        {problem}
+      </p>
+      <Button look={look} submit>
+        Save key
+      </Button>
+      <p id="keyHint" className="hint">
+        The key stays on this PC. UsFlix never shows it again.
+      </p>
+    </form>
+  )
+}
+
+export function Invite({ view, first }: { view: DeskView; first: boolean }) {
+  return (
+    <section aria-labelledby="invite">
+      <h2 id="invite">Invite people</h2>
+      {view.remote ? (
+        <Open view={view} first={first} />
+      ) : view.running ? (
+        <>
+          <div className="bar" aria-hidden="true" />
+          <p>Opening your room. Your link and PIN appear here once they work.</p>
+          <p className="hint" role="status">
+            {view.status}
+          </p>
+        </>
+      ) : (
+        <>
+          <p className={/^Room ended/.test(view.status) ? 'hint' : 'problem'} role="status">
+            {view.status}
+          </p>
+          {!view.key || refusedKey(view) ? (
+            <>
+              {!view.key && (
+                <p>Your friends reach this PC through ngrok, a free service. You set it up only once.</p>
+              )}
+              <KeyForm look={first ? 'main' : undefined} />
+            </>
+          ) : (
+            <>
+              <p>Opening the room makes a link and a PIN for your friends.</p>
+              <Button look={first ? 'main' : 'second'} run={() => act('/action/connect')}>
+                Open the room
+              </Button>
+            </>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+const newPin = () => act('/pin')
+function Open({ view, first }: { view: DeskView; first: boolean }) {
+  const { invite, pin, film } = view
+  return (
+    <>
+      <p className="problem" role="status">
+        {view.status}
+      </p>
+      {view.guarded && (
+        <div className="notice" role="alert">
+          <p>
+            Somebody typed a wrong PIN too many times, so this PIN stopped working. Nobody new can join
+            until you make a new one. People already inside can stay.
+          </p>
+          <Button look="main" run={newPin}>
+            Make a new PIN
+          </Button>
+        </div>
+      )}
+      {view.locked && <p className="problem">The room is locked, so nobody new can join.</p>}
+      {invite.expires < now() && (
+        <p className="problem" role="status">
+          <WarningCircle />
+          This link has expired. Make a new one under “Room options”.
+        </p>
+      )}
+      {!view.guarded && (
+        <>
+          <div className="pass">
+            {invite.qr && (
+              <img src={invite.qr} width={264} height={264} alt="QR code of the room link" />
+            )}
+            <div>
+              <span id="pin">PIN</span>
+              <output className="pin" aria-labelledby="pin">
+                {pin}
+              </output>
+              <Copy text={pin}>Copy PIN</Copy>
+            </div>
+          </div>
+          <div className="actions fill">
+            <Copy
+              look={first ? 'main' : undefined}
+              text={invitation(invite.link, pin, film?.title ?? '', view.share.on)}
+            >
+              Copy invitation
+            </Copy>
+            <Copy text={invite.link}>Copy link only</Copy>
+          </div>
+          <p className="hint">
+            Your friends see a page from ngrok first and tap “Visit Site” there. If the room then says
+            that the link is not complete, they open your link once more.
+          </p>
+        </>
+      )}
+    </>
+  )
+}
+
+export function Options({ view }: { view: DeskView }) {
+  return (
+    <section aria-labelledby="options">
+      <h2 id="options">Room options</h2>
+      <Toggle
+        on={view.approval}
+        run={(approval) => act('/settings', { approval })}
+        hint="You let each person in yourself."
+      >
+        Ask me before anyone joins
+      </Toggle>
+      <Toggle
+        on={view.locked}
+        run={(locked) => act('/settings', { locked })}
+        hint="Nobody new can join, even with the PIN."
+      >
+        Lock the room
+      </Toggle>
+      <Toggle
+        on={view.settings.call}
+        run={(call) => act('/settings', { call })}
+        hint={
+          view.call.length
+            ? view.call.length + ' in the call now. Turning this off ends it.'
+            : 'People can start a voice or video call. Nobody is connected by itself.'
+        }
+      >
+        Allow calls
+      </Toggle>
+      <label className="choice">
+        Who can pause and skip
+        <select
+          value={view.settings.control}
+          onChange={(e) => void act('/settings', { control: e.target.value as Settings['control'] })}
+        >
+          <option value="everyone">Everyone</option>
+          <option value="host">Only me</option>
+        </select>
+      </label>
+      <div className="actions">
+        {view.remote && (
+          <>
+            <Button
+              run={() =>
+                ask(() => ({
+                  title: 'Make a new link and PIN?',
+                  text: 'The old link and PIN stop working at once. People already inside stay. Send the new invitation to everybody who still wants to join.',
+                  yes: 'Make a new link',
+                  run: () => act('/invite'),
+                }))
+              }
+            >
+              New link
+            </Button>
+            {!view.guarded && (
+              <Button
+                run={() =>
+                  ask(() => ({
+                    title: 'Make a new PIN?',
+                    text: 'The old PIN stops working at once. The link stays the same, and people already inside stay.',
+                    yes: 'Make a new PIN',
+                    run: newPin,
+                  }))
+                }
+              >
+                New PIN
+              </Button>
+            )}
+          </>
+        )}
+        <Button
+          run={() =>
+            ask(() => ({
+              title: 'End the room?',
+              text: ending,
+              yes: 'End the room',
+              run: () => act('/action/end'),
+            }))
+          }
+        >
+          End the room
+        </Button>
+      </div>
+    </section>
+  )
+}
+
+// People at the door. Shown above everything else, because they wait for an answer.
+export function Door({ view }: { view: DeskView }) {
+  const { waiting } = view
+  useEffect(() => {
+    document.title = waiting.length ? waiting[0].name + ' wants to join · UsFlix' : 'UsFlix'
+  }, [waiting[0]?.name])
+  return (
+    <div role="status">
+      {waiting.length > 0 && (
+        <ul className="door">
+          {waiting.map((p) => (
+            <li key={p.id}>
+              <span>
+                <b>{p.name}</b> wants to join
+              </span>
+              <Button run={() => act('/people/' + p.id + '/admit')} label={'Let in ' + p.name}>
+                Let in
+              </Button>
+              <Button
+                look="plain"
+                run={() => act('/people/' + p.id + '/refuse')}
+                label={'No, do not let ' + p.name + ' in'}
+              >
+                No
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}

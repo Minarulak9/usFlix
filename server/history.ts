@@ -1,35 +1,76 @@
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
-import { matches, position, type State } from '../shared/room.js'
+import { position, type State } from '../shared/room.js'
+import type { Place } from '../shared/desk.js'
 
-// Never store movie names, paths, links, voice notes or session credentials here.
+// Keeps places in movies on this PC. Never store file names, paths, links, people or messages.
+// The title is only what the host typed or accepted for the room.
 export class History {
   readonly db: DatabaseSync
   constructor(path = 'data/playback.sqlite') {
     if (path !== ':memory:') mkdirSync('data', { recursive: true })
     this.db = new DatabaseSync(path)
     this.db.exec('CREATE TABLE IF NOT EXISTS progress (movie TEXT PRIMARY KEY, seconds REAL NOT NULL)')
+    this.db.exec('CREATE TABLE IF NOT EXISTS profile (name TEXT PRIMARY KEY, value TEXT NOT NULL)')
+    const known = new Set(
+      this.db
+        .prepare('PRAGMA table_info(progress)')
+        .all()
+        .map((c) => c.name),
+    )
+    for (const [name, type] of [
+      ['title', "TEXT NOT NULL DEFAULT ''"],
+      ['duration', 'REAL NOT NULL DEFAULT 0'],
+      ['updated', 'INTEGER NOT NULL DEFAULT 0'],
+    ])
+      if (!known.has(name)) this.db.exec(`ALTER TABLE progress ADD COLUMN ${name} ${type}`)
   }
-  private key(state: State) {
-    const film = state.seats.host.file
-    return film && matches(state) ? film.sample + '-' + film.bytes : null
+  private key = ({ film }: State) => film && film.sample + '-' + film.bytes
+  // The host's own display name.
+  name() {
+    return String(this.db.prepare("SELECT value FROM profile WHERE name = 'host'").get()?.value ?? '')
+  }
+  rename(value: string) {
+    this.db.prepare("INSERT OR REPLACE INTO profile VALUES ('host', ?)").run(value)
   }
   read(state: State) {
     const id = this.key(state)
     if (!id) return 0
     const saved = this.db.prepare('SELECT seconds FROM progress WHERE movie = ?').get(id)
     const seconds = Number(saved?.seconds ?? 0)
-    return seconds < state.seats.host.file!.duration - 1 ? seconds : 0
+    return seconds < state.film!.duration - 1 ? seconds : 0
+  }
+  // The title the host gave this movie last time.
+  titleOf(movie: { sample: string; bytes: number }) {
+    const saved = this.db
+      .prepare('SELECT title FROM progress WHERE movie = ?')
+      .get(movie.sample + '-' + movie.bytes)
+    return String(saved?.title ?? '')
   }
   save(state: State, now = Date.now()) {
     const id = this.key(state)
     if (!id || !state.clock.started) return
-    const seconds = position(state.clock, now)
-    if (seconds < 1 || seconds >= state.seats.host.file!.duration - 1) {
-      this.db.prepare('DELETE FROM progress WHERE movie = ?').run(id)
-    } else {
-      this.db.prepare('INSERT OR REPLACE INTO progress VALUES (?,?)').run(id, seconds)
-    }
+    const { title, duration } = state.film!,
+      seconds = position(state.clock, now)
+    if (seconds < 1 || seconds >= duration - 1) this.remove(id)
+    else
+      this.db
+        .prepare(
+          'INSERT OR REPLACE INTO progress (movie, seconds, title, duration, updated) VALUES (?,?,?,?,?)',
+        )
+        .run(id, seconds, title, duration, now)
+  }
+  // Movies saved by an older version have no title, so there is nothing to show for them.
+  places(): Place[] {
+    return this.db
+      .prepare(
+        `SELECT movie AS id, title, duration, seconds, updated FROM progress
+         WHERE title <> '' ORDER BY updated DESC LIMIT 12`,
+      )
+      .all() as Place[]
+  }
+  remove(id: string) {
+    this.db.prepare('DELETE FROM progress WHERE movie = ?').run(id)
   }
   clear() {
     this.db.exec('DELETE FROM progress')

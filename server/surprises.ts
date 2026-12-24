@@ -9,6 +9,7 @@ const MAX_ITEMS = 30,
   MAX_PHOTOS = 60
 type Problem = 'invalid' | 'past' | 'range' | 'busy' | 'missing' | 'full'
 type Waiting = { id: string; delivery: string; needsReady: boolean }
+export type Guest = { id: string; online: boolean; ready: boolean }
 
 export function jpegSize(b: Buffer) {
   if (b.length < 20 || b.readUInt32BE(0) >>> 8 !== 0xffd8ff) return null
@@ -26,7 +27,10 @@ export class Surprises {
   private items = new Map<string, Surprise>()
   private queue: Waiting[] = []
   private flight?: Waiting
-  private opened = new Set<string>()
+  // Which guests have received which photo.
+  private opened = new Map<string, Set<string>>()
+  // Kept apart from the database, because a guest's ID lasts only as long as the room.
+  private recipients = new Map<string, string>()
   private next = 0
   constructor(
     private db: DatabaseSync,
@@ -41,8 +45,15 @@ export class Surprises {
       this.items.set(row.id, { ...row, photo: row.photo ?? undefined })
     this.retire()
   }
-  list() {
-    return [...this.items.values()]
+  list(): Surprise[] {
+    return [...this.items.values()].map((s) => {
+      const to = this.recipients.get(s.id)
+      return to ? { ...s, to } : s
+    })
+  }
+  // Every guest sees only what was meant for them.
+  releasedTo(id: string) {
+    return this.released.filter((g) => g.to === id)
   }
   private store(item: Surprise) {
     this.items.set(item.id, item)
@@ -52,11 +63,16 @@ export class Surprises {
   }
   private drop(id: string) {
     this.items.delete(id)
+    this.recipients.delete(id)
     this.db.prepare('DELETE FROM surprises WHERE id = ?').run(id)
   }
-  save(plan: any, movie: { started: boolean; position: number; duration: number }): Problem | null {
+  save(
+    plan: any,
+    movie: { started: boolean; position: number; duration: number },
+    guests: string[] = [],
+  ): Problem | null {
     if (!plan || typeof plan !== 'object') return 'invalid'
-    const { id, kind, text, photo, at, mode } = plan
+    const { id, kind, text, photo, at, mode, to } = plan
     if (
       typeof id !== 'string' ||
       !/^[\w-]{8,64}$/.test(id) ||
@@ -65,6 +81,7 @@ export class Surprises {
       text.length > giftLimits[kind as Surprise['kind']] ||
       !['draft', 'schedule', 'now'].includes(mode) ||
       (at !== null && (!Number.isFinite(at) || at < 1 || at > 86400)) ||
+      (to !== undefined && !guests.includes(to)) ||
       (photo !== undefined && (kind !== 'photo' || !this.owns(photo)))
     )
       return 'invalid'
@@ -78,8 +95,17 @@ export class Surprises {
       if (movie.started && at <= movie.position) return 'past'
       if (movie.duration && at > movie.duration) return 'range'
     }
+    if (to) this.recipients.set(id, to)
+    else this.recipients.delete(id)
     const status = mode === 'schedule' ? 'scheduled' : 'draft'
-    this.store({ id, kind, text: text.trim(), ...(photo ? { photo } : {}), at, status })
+    this.store({
+      id,
+      kind,
+      text: text.trim(),
+      ...(photo ? { photo } : {}),
+      at,
+      status,
+    })
     if (mode === 'now') this.enqueue(id, false)
     void this.sweep()
     this.changed()
@@ -123,18 +149,28 @@ export class Surprises {
     if (passed.length) this.changed()
   }
   // One at a time, spaced out. Only a confirmed receipt counts as delivered.
-  pump(
-    guest: { online: boolean; ready: boolean },
-    deliver: (gift: Gift, done: (ok: boolean) => void) => void,
-    now = Date.now(),
-  ) {
-    if (this.flight || now < this.next || !guest.online) return
-    const entry = this.queue.find((q) => guest.ready || !q.needsReady)
-    if (!entry) return
+  pump(guests: Guest[], deliver: (gift: Gift, done: (ok: boolean) => void) => void, now = Date.now()) {
+    if (this.flight || now < this.next) return
+    // Somebody who is away does not hold up what is waiting for others.
+    let guest: Guest | undefined
+    const entry = this.queue.find((q) => {
+      const to = this.recipients.get(q.id)
+      guest = to ? guests.find((g) => g.id === to) : guests.length === 1 ? guests[0] : undefined
+      return !!guest?.online && (guest.ready || !q.needsReady)
+    })
+    if (!entry || !guest) return
+    const to = guest.id
     const { kind, text, photo } = this.items.get(entry.id)!
-    const gift: Gift = { id: entry.delivery, kind, text, time: now, ...(photo ? { photo } : {}) }
+    const gift: Gift = {
+      id: entry.delivery,
+      kind,
+      text,
+      time: now,
+      to,
+      ...(photo ? { photo } : {}),
+    }
     this.flight = entry
-    if (photo) this.opened.add(photo)
+    if (photo) this.opened.set(photo, (this.opened.get(photo) ?? new Set()).add(to))
     deliver(gift, (ok) => {
       if (this.flight !== entry) return
       this.flight = undefined
@@ -152,9 +188,18 @@ export class Surprises {
     this.flight = undefined
     this.next = 0
   }
-  // A new guest invitation. Plans stay, but earlier reveals are not shown to a new visitor.
-  newGuest() {
-    this.forget()
+  // Plans for somebody who left stay with the host, who can choose another person.
+  guestLeft(id: string) {
+    this.released = this.released.filter((g) => g.to !== id)
+    for (const who of this.opened.values()) who.delete(id)
+    for (const [plan, to] of this.recipients) {
+      if (to !== id) continue
+      // Back to a draft, or it would reach whoever happens to be here next.
+      const item = this.items.get(plan)
+      this.queue = this.queue.filter((q) => q.id !== plan)
+      if (item && item.status !== 'received') this.store({ ...item, status: 'draft' })
+      this.recipients.delete(plan)
+    }
     this.changed()
   }
   expire() {
@@ -164,6 +209,7 @@ export class Surprises {
   // Room end or restart. Plans go back to drafts and delivered gifts are erased.
   private retire() {
     this.forget()
+    this.recipients.clear()
     this.queue = []
     for (const s of this.list()) {
       if (s.status === 'received') this.drop(s.id)
@@ -188,8 +234,8 @@ export class Surprises {
     await writeFile(this.path(id), bytes, { flag: 'wx' })
     return id
   }
-  async photo(id: string, host: boolean) {
-    if (!this.owns(id) || (!host && !this.opened.has(id))) return null
+  async photo(id: string, guest?: string) {
+    if (!this.owns(id) || (guest !== undefined && !this.opened.get(id)?.has(guest))) return null
     return await readFile(this.path(id)).catch(() => null)
   }
   // Removes only copies this app made and recorded, never other files in the folder.

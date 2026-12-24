@@ -1,31 +1,34 @@
 import { test, expect } from '@playwright/test'
-import { hold, join, press } from './helpers.mjs'
+import {
+  at,
+  desk,
+  fresh,
+  gap,
+  getReady,
+  hold,
+  joinAs,
+  joinHost,
+  paused,
+  press,
+  start,
+} from './helpers.mjs'
 
-const desk = 'http://127.0.0.1:4200'
+const pc = desk(4200)
 const movie = process.env.USFLIX_MOVIE
-const video = (p) => p.locator('video').evaluate((v) => ({ at: v.currentTime, paused: v.paused }))
-const paused = (p) => video(p).then((v) => v.paused)
-const at = (p) => video(p).then((v) => v.at)
-const end = () => fetch(desk + '/action/end', { method: 'POST', headers: { origin: desk } })
 let a, b
 test.beforeEach(async ({ browser }) => {
   test.skip(!movie, 'Set USFLIX_MOVIE to a 40+ second H.264 MP4 with audio.')
-  await end()
-  const links = await (await fetch(desk + '/room')).json()
-  ;[a, b] = await Promise.all([join(browser, links.host), join(browser, links.guest)])
-  for (const p of [a, b]) {
-    await p.locator('input[type=file]').setInputFiles(movie)
-    await press(p, 'Check picture & sound')
-    await press(p, 'I’m ready')
-  }
-  await a.getByRole('button', { name: /^(Start|Continue) together/ }).click()
+  await fresh(pc)
+  ;[a, b] = await Promise.all([joinHost(browser, pc), joinAs(browser, pc, 'Ana')])
+  await Promise.all([getReady(a, movie), getReady(b, movie)])
+  await start(a)
   await expect.poll(() => at(b), { timeout: 9000 }).toBeGreaterThan(0.3)
 })
 test.afterEach(async () => {
   if (!a) return
   expect([a.errors, b.errors]).toEqual([[], []])
   await Promise.all([a.context().close(), b.context().close()])
-  await end()
+  await fresh(pc)
 })
 async function drag(p, from, to) {
   const touch = await p.context().newCDPSession(p)
@@ -77,7 +80,7 @@ test('the bar and clock keep following the movie after a finger moves them', asy
     await a.waitForTimeout(1600)
     for (const p of [a, b]) expect(await mismatch(p)).toBeLessThan(1.2)
   }
-  expect(Math.abs((await at(a)) - (await at(b)))).toBeLessThan(0.4)
+  expect(await gap(a, b)).toBeLessThan(0.4)
 })
 test('one tap opens cinema view sideways, and turning the phone opens and closes it', async () => {
   await press(a, 'Cinema view')
@@ -118,7 +121,7 @@ test('hold to talk sends, and listening pauses the movie for both', async () => 
   await expect(pop).toBeVisible()
   await pop.locator('.voiceNote').click()
   for (const p of [a, b]) await expect.poll(() => paused(p)).toBe(true)
-  await expect(a.getByText('Paused for a voice message.').first()).toBeVisible()
+  await expect(a.getByText('Ana is listening to a voice message.').first()).toBeVisible()
   for (const p of [a, b]) await expect.poll(() => paused(p), { timeout: 8000 }).toBe(false)
   await expect(pop).toHaveCount(0)
 
@@ -136,7 +139,7 @@ test('hold to talk sends, and listening pauses the movie for both', async () => 
   // If somebody presses Play or Pause meanwhile, that choice stays.
   await pop.locator('.voiceNote').click()
   await expect.poll(() => paused(a)).toBe(true)
-  await expect(a.getByText('Both ready')).toBeVisible()
+  await expect(a.getByText('2 here')).toBeVisible()
   await a.locator('.controls .play').click()
   await expect.poll(() => paused(b)).toBe(false)
   await a.locator('.controls .play').click()
@@ -166,7 +169,7 @@ test('a photo travels from the chat to full size and back without touching the m
   await expect(a.locator('.message .photo img')).toBeVisible()
   await expect(a.locator('.picked')).toHaveCount(0)
 
-  // It arrives over the partner's movie and opens from there.
+  // It arrives over the other movie and opens from there.
   const pop = b.locator('.toast .popPhoto'),
     viewer = b.locator('dialog.viewer'),
     big = viewer.locator('img')

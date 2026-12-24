@@ -1,180 +1,74 @@
 import { test, expect } from '@playwright/test'
-import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { press } from './helpers.mjs'
+import { joinAs, joinHost, phone as size, press, row } from './helpers.mjs'
+import { serve } from './server.mjs'
 
-const desk = 'http://127.0.0.1:4310'
-const env = {
-  ...process.env,
-  DESK_PORT: '4310',
-  ROOM_PORT: '4311',
-  USFLIX_DB: ':memory:',
-  USFLIX_SURPRISES: 'data/test-surprises',
-  USFLIX_GIFS: 'data/test-gifs',
-  // Never read or change the key saved for real movie nights.
-  USFLIX_KEY_FILE: 'data/test.key',
+// The dashboard's own words about all this are in desk.spec.mjs. Here are the phones.
+const port = 4310
+let s, cleanup
+const start = async () => {
+  cleanup = []
+  s = await serve({ after: (done) => cleanup.push(done) }, port)
 }
-let server
-async function start() {
-  server = spawn(process.execPath, ['dist/server/main.js'], { env, windowsHide: true })
-  await Promise.race([
-    once(server.stdout, 'data'),
-    once(server, 'exit').then(() => Promise.reject(Error('Server stopped'))),
-  ])
+const stop = async () => {
+  for (const done of cleanup.reverse()) await done()
 }
-async function crash() {
-  server.kill()
-  await once(server, 'exit')
-}
-test.beforeAll(start)
-test.afterAll(crash)
+test.beforeEach(start)
+test.afterEach(() => stop())
 
-// Everything a person could see or copy, including what is typed into boxes.
-const pageText = (p) =>
-  p.evaluate(() =>
-    [
-      document.documentElement.outerHTML,
-      ...[...document.querySelectorAll('input')].map((i) => i.value),
-    ].join('\n'),
-  )
-// Changes what the dashboard hears, so no test ever contacts ngrok or saves a key.
-async function pretend(page, changes) {
-  const real = await (await fetch(desk + '/room')).json()
-  await page.route('**/room', (r) => r.fulfill({ json: { ...real, ...changes } }))
-}
-
-test('the dashboard offers a link to send only when phones can open it', async ({ browser }) => {
-  const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] })
-  const pc = await context.newPage()
-  const real = await (await fetch(desk + '/room')).json()
-  const state = { key: true, running: true, remote: '', status: 'Connecting…', qr: '' }
-  await pretend(pc, state)
-  await pc.goto(desk)
-  await expect(pc.locator('#progress')).toHaveText('Connecting…')
-  await pc.getByText('More options').click()
-  // The server already has links here, but they work only on this PC.
-  expect(real.guest).toContain('127.0.0.1')
-  for (const id of ['guest', 'fallback', 'testGuest', 'testFallback', 'testHost', 'qr'])
-    await expect(pc.locator('#' + id)).toBeHidden()
-  expect(await pageText(pc)).not.toContain('127.0.0.1')
-
-  const remote = 'https://movie-night.ngrok-free.app'
-  const guest = remote + '/#' + 'b'.repeat(64)
-  await pc.unroute('**/room')
-  await pretend(pc, {
-    ...state,
-    remote,
-    guest,
-    host: remote + '/#' + 'a'.repeat(64),
-    qr: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=',
-    status: '',
-  })
-  await expect(pc.locator('#qr')).toBeVisible()
-  await expect(pc.locator('#test')).toBeHidden()
-  await pc.getByRole('button', { name: 'Copy partner’s link' }).click()
-  await expect.poll(() => pc.evaluate(() => navigator.clipboard.readText())).toBe(guest)
-  expect(await pageText(pc)).not.toContain('127.0.0.1')
-
-  // Both phones ready is said plainly.
-  const seat = { ...real.seats.host, online: true, ready: true }
-  await pc.unroute('**/room')
-  await pretend(pc, {
-    ...state,
-    remote,
-    host: '',
-    guest: '',
-    invites: { host: 'joined', guest: 'joined' },
-    seats: { host: seat, guest: seat },
-  })
-  await expect(pc.locator('#both')).toBeVisible()
-  await expect(pc.locator('#guestState')).toHaveText('Ready')
-  await expect(pc.locator('#guest')).toBeHidden()
-  await context.close()
+test('a link for phones exists only when phones can open it', async () => {
+  const room = await s.pc.room()
+  // The server already has a link here, but it works only on this PC, so there is no code to scan.
+  expect(room.remote).toBe('')
+  expect(room.invite.link).toContain('127.0.0.1')
+  expect(room.invite.qr).toBe('')
+  await s.pc.post('/phone')
+  expect((await s.pc.room()).phone.qr).toBe('')
 })
 
-test('the ngrok key is asked for once and never shown', async ({ browser }) => {
-  const pc = await browser.newPage()
-  const secret = '2testKeyThatMustStayHidden_12345'
-  const sent = []
-  let reply = 400
-  await pretend(pc, { key: false, running: false, remote: '' })
-  await pc.route('**/key', (r) => {
-    sent.push(r.request().postDataJSON())
-    return r.fulfill({ status: reply })
-  })
-  await pc.goto(desk)
-  const box = pc.getByLabel('Your ngrok key')
-  await expect(box).toHaveAttribute('type', 'password')
-  await expect(pc.locator('#connect')).toBeHidden()
-  const save = pc.getByRole('button', { name: 'Save', exact: true })
-  // An empty key would make the server forget the saved one.
-  await save.click()
-  await expect(pc.locator('#keyStatus')).toContainText('Paste your ngrok key')
-  expect(sent).toEqual([])
-  await box.fill(secret)
-  await save.click()
-  await expect(pc.locator('#keyStatus')).toContainText('does not look like an ngrok key')
-  await expect(box).toHaveValue('')
-
-  reply = 204
-  await pc.unroute('**/room')
-  await pretend(pc, { key: true, running: false, remote: '' })
-  // The page may notice the new state by itself, so open the form the way a person would.
-  await expect(pc.locator('#connect')).toBeVisible()
-  await pc.getByText('More options').click()
-  await pc.getByRole('button', { name: 'Change key' }).click()
-  await box.fill(' ' + secret + ' ')
-  await save.click()
-  await expect(pc.locator('#connect')).toBeVisible()
-  await expect(box).toBeHidden()
-  await expect(box).toHaveValue('')
-  expect(sent).toEqual([{ key: secret }, { key: secret }])
-  expect(await pageText(pc)).not.toContain(secret)
-  expect(pc.url()).not.toContain(secret)
-  await pc.close()
-})
-
-test('phones and dashboard explain how a room ended', async ({ browser }) => {
-  const pc = await browser.newPage()
-  pc.on('dialog', (d) => d.accept())
-  await pc.goto(desk)
-  await pc.getByText('More options').click()
-  const partner = pc.locator('#testGuestState')
-  await expect(partner).toBeVisible()
-  await expect(partner).toHaveText('Waiting to join')
-  // Without a public address there is a test link, but nothing to send.
-  await expect(pc.locator('#testGuest')).toBeVisible()
-  await expect(pc.locator('#guest')).toBeHidden()
-  const link = async () => (await (await fetch(desk + '/room')).json()).guest
-  const phone = await (await browser.newContext({ viewport: { width: 375, height: 760 } })).newPage()
+test('phones explain how a room ended and join the next one', async ({ browser }) => {
+  const context = await browser.newContext(size)
+  const phone = await context.newPage()
+  async function fill() {
+    const { invite, pin } = await s.pc.room()
+    await phone.goto(invite.link)
+    await phone.getByLabel('Your name').fill('Ana')
+    await phone.getByLabel('Room PIN').fill(pin)
+  }
+  const people = async () => (await s.pc.room()).people.map((p) => [p.name, p.online])
 
   // A connection problem while joining can be retried with the same link.
-  await phone.goto(await link())
-  await phone.context().setOffline(true)
+  await fill()
+  await context.setOffline(true)
   await press(phone, 'Join room')
   await expect(phone.getByText(/Could not reach the room/)).toBeVisible()
-  await phone.context().setOffline(false)
+  await context.setOffline(false)
   await press(phone, 'Join room')
   await expect(phone.getByText('Choose local file')).toBeEnabled()
-  await expect(partner).toHaveText('Joined')
+  await expect.poll(people).toEqual([['Ana', true]])
+  // The invitation has done its work and does not stay in the address bar.
+  expect(phone.url()).toBe('http://127.0.0.1:' + (port + 1) + '/')
+  const host = await joinHost(browser, s.pc)
+  await expect(row(host, 'Ana')).toBeVisible()
 
-  await pc.getByRole('button', { name: 'End room, keep UsFlix open' }).click()
-  await expect(pc.locator('#status')).toContainText('Room ended')
-  await expect(phone.getByText(/Movie night has ended/)).toBeVisible()
-  await expect(phone.getByText('Disconnected')).toBeVisible()
+  await s.pc.post('/action/end')
+  for (const p of [phone, host]) {
+    await expect(p.getByText(/Movie night has ended/)).toBeVisible()
+    await expect(p.getByText('Disconnected')).toBeVisible()
+  }
+  await host.context().close()
 
-  // The next invitation works in the same tab.
-  await phone.goto(await link())
+  // The next invitation works in the same tab. The phone remembers the name.
+  const next = await s.pc.room()
+  await phone.goto(next.invite.link)
+  await expect(phone.getByLabel('Your name')).toHaveValue('Ana')
+  await phone.getByLabel('Room PIN').fill(next.pin)
   await press(phone, 'Join room')
   await expect(phone.getByText('Choose local file')).toBeEnabled()
 
-  // After a restart the old seat is gone, and the phone says so instead of retrying forever.
-  await crash()
+  // After a restart the old place is gone, and the phone says so instead of retrying forever.
+  await stop()
   await expect(phone.getByText('Reconnecting', { exact: true })).toBeVisible({ timeout: 10000 })
-  await expect(pc.locator('#status')).toContainText('not running')
-  await expect(pc.locator('#testGuest')).toBeHidden()
-  await expect(pc.locator('#guest')).toBeHidden()
-  expect(await pageText(pc)).not.toContain('127.0.0.1')
   // A closed address still answers, with an error page from ngrok.
   await phone.route('**/api/me', (r) =>
     r.fulfill({ status: 404, contentType: 'text/html', body: 'ERR_NGROK_3200' }),
@@ -187,13 +81,22 @@ test('phones and dashboard explain how a room ended', async ({ browser }) => {
   await phone.unroute('**/api/me')
   await start()
   await expect(phone.getByText(/This room has ended/)).toBeVisible({ timeout: 12000 })
-  await expect(pc.locator('#testGuest')).toBeVisible()
-  await expect(pc.locator('#guest')).toBeHidden()
+  await context.close()
+})
 
-  const stopped = once(server, 'exit')
-  await pc.getByRole('button', { name: 'Close UsFlix' }).click()
-  await expect(pc.locator('#status')).toContainText('UsFlix is closed')
+test('leaving is a choice, and closing UsFlix ends the room for everybody', async ({ browser }) => {
+  const a = await joinAs(browser, s.pc, 'Ana'),
+    b = await joinAs(browser, s.pc, 'Ben')
+  await a.locator('footer').getByRole('button', { name: 'Options' }).click()
+  await press(a, 'Leave room')
+  await press(a.getByRole('dialog', { name: 'Leave the room?' }), 'Leave room')
+  await expect(a.getByText(/Open the invitation again/)).toBeVisible()
+  await expect(row(b, 'Ana')).toHaveCount(0)
+
+  const stopped = once(s.child, 'exit')
+  await s.pc.post('/action/quit')
+  await expect(b.getByText(/Movie night has ended/)).toBeVisible()
   expect((await stopped)[0]).toBe(0)
-  await start()
-  await Promise.all([phone.context().close(), pc.close()])
+  expect([a.errors, b.errors]).toEqual([[], []])
+  for (const p of [a, b]) await p.context().close()
 })

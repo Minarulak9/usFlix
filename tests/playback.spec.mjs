@@ -1,76 +1,60 @@
 import { test, expect, webkit } from '@playwright/test'
-import { hold } from './helpers.mjs'
-import { readFile } from 'node:fs/promises'
+import {
+  at,
+  desk,
+  differentCopy,
+  fresh,
+  gap,
+  getReady,
+  hold,
+  joinAs,
+  joinHost,
+  offer,
+  paused,
+  press,
+  row,
+  start,
+} from './helpers.mjs'
 
-const desk = 'http://127.0.0.1:4210'
+const pc = desk(4210)
 const movie = process.env.USFLIX_MOVIE
-test('two browsers check, play, interrupt, reconnect and resume a local movie', async ({
-  browser,
-  request,
-}) => {
+test.beforeEach(() => fresh(pc))
+test.afterEach(() => fresh(pc))
+
+test('two browsers check, play, interrupt, reconnect and resume a local movie', async ({ browser }) => {
   test.skip(!movie, 'Set USFLIX_MOVIE to a 40+ second H.264 MP4 with audio.')
+  test.setTimeout(150000)
   const errors = []
   const safari = process.env.USFLIX_WEBKIT ? await webkit.launch({ channel: undefined, args: [] }) : null
   const snapshots = process.env.USFLIX_SHOTS
   const shot = async (p, n) => {
     if (snapshots) await p.screenshot({ path: snapshots + '/' + n + '.png' })
   }
-  const pc = await browser.newPage()
-  await pc.goto(desk)
-  await pc.getByText('More options').click()
-  await expect(pc.locator('#testHostState')).toBeVisible()
-  await expect(pc.locator('#testHostState')).toHaveText('Waiting to join')
-  await pc.locator('#title').fill('After Sundown')
-  await pc.locator('#download').fill('https://example.org/movie')
-  await pc.getByRole('button', { name: 'Save movie' }).click()
-  await expect(pc.locator('#movieStatus')).toContainText('Saved')
-  await shot(pc, 'desk')
-  const { host, guest } = await (await request.get(desk + '/room')).json()
-  const open = async (link, w, guestSeat = false) => {
-    const guestBrowser = safari && guestSeat
-    const context = await (guestBrowser ? safari : browser).newContext({
-      viewport: { width: w, height: 830 },
-      isMobile: true,
-      hasTouch: true,
-      permissions: guestBrowser ? [] : ['microphone'],
-    })
-    const page = await context.newPage()
-    page.on('pageerror', (e) => errors.push(e.message))
-    page.on('request', (req) => {
-      if (req.method() === 'POST' && req.postDataBuffer()?.length > 1050000)
-        errors.push('Unexpected upload')
-    })
-    await page.goto(link)
-    await shot(page, 'welcome')
-    await page.getByText('Join room').click()
-    await expect(page.getByText('Choose local file')).toBeEnabled()
-    return page
-  }
-  const a = await open(host, 390),
-    b = await open(guest, 375, true)
+  const options = (width, microphone = true) => ({
+    viewport: { width, height: 830 },
+    permissions: microphone ? ['microphone'] : [],
+    prepare: (page) => {
+      page.on('pageerror', (e) => errors.push(e.message))
+      page.on('request', (req) => {
+        if (req.method() === 'POST' && req.postDataBuffer()?.length > 1050000)
+          errors.push('Unexpected upload')
+      })
+    },
+  })
+  const a = await joinHost(browser, pc, options(390)),
+    b = await joinAs(safari ?? browser, pc, 'Ana', options(375, !safari))
   await shot(a, 'lobby')
-  await expect(b.getByRole('link', { name: /Get movie/ })).toHaveAttribute(
-    'href',
-    'https://example.org/movie',
-  )
-  const file = (p) => p.locator('input[type=file]')
-  const enable = async (p) => {
-    await p.getByText('Check picture & sound').click()
-    await expect
-      .poll(() => p.locator('video').evaluate((v) => !v.paused && v.currentTime > 0))
-      .toBe(true)
-    await p.getByText('I’m ready').click()
-  }
-  await file(a).setInputFiles(movie)
-  await enable(a)
+  await getReady(a, movie)
+  await pc.post('/film/title', { title: 'After Sundown' })
+  for (const p of [a, b]) await expect(p.getByRole('heading', { name: 'After Sundown' })).toBeVisible()
   if (safari) {
-    await file(b).setInputFiles(movie)
+    await offer(b, movie)
     await expect(
       b.getByText(/Could not play this file/).or(b.getByText('Check picture & sound')),
     ).toBeVisible({ timeout: 24000 })
     if (await b.getByText(/Could not play this file/).isVisible()) {
       await expect(b.getByText('Choose local file')).toBeEnabled()
-      await expect(a.getByText('Waiting for your partner')).toBeDisabled()
+      await expect(a.getByRole('button', { name: 'Waiting for Ana' })).toBeDisabled()
       await b.setViewportSize({ width: 844, height: 390 })
       await expect(b.getByText('Choose local file')).toBeVisible()
       await shot(b, 'webkit-unavailable')
@@ -81,98 +65,141 @@ test('two browsers check, play, interrupt, reconnect and resume a local movie', 
       )
     }
   }
-  await file(b).setInputFiles({
-    name: 'different.mp4',
-    mimeType: 'video/mp4',
-    buffer: Buffer.concat([await readFile(movie), Buffer.alloc(12)]),
-  })
+  await offer(b, await differentCopy(movie, test.info().outputPath('different.mp4')))
   await expect(b.getByText('Choose another file')).toBeVisible()
-  await file(b).setInputFiles(movie)
-  await enable(b)
+  await getReady(b, movie)
   await expect(a.getByText('Start together')).toBeEnabled()
   await shot(a, 'ready')
-  await a.getByText('Start together').click()
+  await start(a)
   await expect(a.locator('.counter')).toBeVisible()
-  const pos = async (p) => p.locator('video').evaluate((v) => v.currentTime)
-  const paused = async (p) => p.locator('video').evaluate((v) => v.paused)
-  await expect.poll(() => pos(b), { timeout: 9000 }).toBeGreaterThan(0.3)
-  await expect.poll(() => pos(a)).toBeGreaterThan(0.3)
-  const gap = Math.abs((await pos(a)) - (await pos(b)))
-  console.log('Initial gap, seconds', gap)
-  expect(gap).toBeLessThan(0.5)
-  const control = (p, label) =>
-    p.getByRole('button', { name: label, exact: true }).first().click({ timeout: 4500 })
-  await control(b, 'Pause')
+  await expect.poll(() => at(b), { timeout: 9000 }).toBeGreaterThan(0.3)
+  await expect.poll(() => at(a)).toBeGreaterThan(0.3)
+  const first = await gap(a, b)
+  console.log('Initial gap, seconds', first)
+  expect(first).toBeLessThan(0.5)
+  await press(b, 'Pause')
   await expect.poll(() => paused(a)).toBe(true)
-  expect(await pos(a)).toBeLessThan(8)
-  await control(a, 'Forward 10 seconds')
-  await expect.poll(() => pos(b)).toBeGreaterThan(10)
+  expect(await at(a)).toBeLessThan(8)
+  await press(a, 'Forward 10 seconds')
+  await expect.poll(() => at(b)).toBeGreaterThan(10)
   await b.setViewportSize({ width: 844, height: 390 })
   await expect(b.locator('main.wide')).toBeVisible()
   await shot(b, 'cinema')
-  await control(b, 'Lock controls')
+  await press(b, 'Lock controls')
   await expect(b.getByRole('button', { name: 'Play', exact: true })).toHaveCount(0)
-  await control(b, 'Unlock controls')
-  await control(b, 'Mute movie')
+  await press(b, 'Unlock controls')
+  await press(b, 'Mute movie')
   expect(await b.locator('video').evaluate((v) => v.muted)).toBe(true)
   expect(await a.locator('video').evaluate((v) => v.muted)).toBe(false)
-  await control(b, 'Unmute movie')
-  await control(b, 'Take a break')
+  await press(b, 'Unmute movie')
+  await press(b, 'Take a break')
   await expect(a.getByText(/Taking a break/)).toBeVisible()
-  await control(b, 'Exit cinema')
+  await press(b, 'Exit cinema')
   await b.setViewportSize({ width: 375, height: 830 })
-  await control(b, 'Play')
+  await press(b, 'Play')
   await expect.poll(() => paused(a)).toBe(false)
   await expect.poll(() => paused(b)).toBe(false)
-  await b.locator('video').evaluate((v) => v.pause())
-  await expect.poll(() => paused(a)).toBe(true)
-  await control(a, 'Play')
-  await expect.poll(() => paused(b)).toBe(false)
+
+  // Losing the connection stops the movie, and it is ready to go on afterwards.
   await b.context().setOffline(true)
   await expect.poll(() => paused(a), { timeout: 17000 }).toBe(true)
+  await expect(a.getByText(/Ana is away/)).toBeVisible()
   await b.context().setOffline(false)
-  await expect(a.getByText('Both ready')).toBeVisible({ timeout: 18000 })
-  await expect.poll(async () => Math.abs((await pos(a)) - (await pos(b)))).toBeLessThan(0.3)
-  async function note(sender, recipient) {
+  await expect(row(a, 'Ana')).toContainText('Ready', { timeout: 18000 })
+  await expect(a.getByText('2 here')).toBeVisible()
+  await expect.poll(() => gap(a, b)).toBeLessThan(0.3)
+  async function note(sender, recipient, name) {
     await hold(sender, sender.locator('footer .mic'), 1600)
     const pop = recipient.locator('.voicePop')
     await expect(pop).toBeVisible()
     await shot(recipient, 'voice')
     await pop.locator('.voiceNote').click()
-    await expect(pop.getByRole('button', { name: /^Pause your partner/ })).toBeVisible()
+    await expect(pop.getByRole('button', { name: 'Pause ' + name + '’s voice message' })).toBeVisible()
     await expect(pop.locator('.heard').first()).toBeVisible()
     await expect(pop).toHaveCount(0, { timeout: 9000 })
   }
   if (!safari) {
-    await note(a, b)
-    await note(b, a)
+    await note(a, b, 'Host')
+    await note(b, a, 'Ana')
   }
-  const held = await pos(a)
+  const held = await at(a)
   await b.reload()
   await expect(b.getByText('Choose local file')).toBeEnabled()
-  await file(b).setInputFiles(movie)
-  await enable(b)
-  await expect(a.getByText('Both ready')).toBeVisible()
-  await expect.poll(async () => Math.abs((await pos(a)) - (await pos(b)))).toBeLessThan(0.3)
-  expect(Math.abs((await pos(a)) - held)).toBeLessThan(0.3)
-  await control(a, 'Play')
+  await expect(row(a, 'Ana')).toContainText('Choosing the file again')
+  await getReady(b, movie)
+  await expect(row(a, 'Ana')).toContainText('Ready')
+  await expect.poll(() => gap(a, b)).toBeLessThan(0.3)
+  expect(Math.abs((await at(a)) - held)).toBeLessThan(0.3)
+  await press(a, 'Play')
   await expect.poll(() => paused(b)).toBe(false)
-  await control(b, 'Pause')
+  await press(b, 'Pause')
   await expect.poll(() => paused(a)).toBe(true)
-  const last = await pos(a)
-  await request.post(desk + '/action/end', { headers: { origin: desk } })
-  const again = await (await request.get(desk + '/room')).json()
-  const x = await open(again.host, 375),
-    y = await open(again.guest, 375, true)
-  for (const view of [x, y]) {
-    await file(view).setInputFiles(movie)
-    await enable(view)
-  }
+  const last = await at(a)
+  await pc.post('/action/end')
+  const x = await joinHost(browser, pc, options(375)),
+    y = await joinAs(browser, pc, 'Ana', options(375))
+  for (const view of [x, y]) await getReady(view, movie)
   await shot(x, 'resume')
   await x.getByText(/Continue together/).click()
-  await expect.poll(() => pos(y), { timeout: 8000 }).toBeGreaterThan(last + 0.1)
-  await Promise.all([x.context().close(), y.context().close()])
+  await expect.poll(() => at(y), { timeout: 8000 }).toBeGreaterThan(last + 0.1)
   expect(errors).toEqual([])
-  await Promise.all([a.context().close(), b.context().close(), pc.close()])
+  for (const p of [x, y, a, b]) await p.context().close()
   await safari?.close()
+})
+
+test('a device that stops by itself can come back, and two people wait for each other', async ({
+  browser,
+}) => {
+  test.skip(!movie, 'Set USFLIX_MOVIE to a 40+ second H.264 MP4 with audio.')
+  const a = await joinHost(browser, pc),
+    b = await joinAs(browser, pc, 'Ana')
+  for (const p of [a, b]) await getReady(p, movie)
+  await start(a)
+  await expect.poll(() => at(b), { timeout: 9000 }).toBeGreaterThan(0.3)
+  const stop = () => b.locator('video').evaluate((v) => v.pause())
+  const { rev } = (await pc.room()).clock
+
+  // A short stop is that device's own business.
+  await a.evaluate(() => {
+    window.pauses = 0
+    document.querySelector('video').addEventListener('pause', () => window.pauses++)
+  })
+  await stop()
+  await expect(row(a, 'Ana')).toContainText('Away')
+  await press(b, 'Rejoin the movie')
+  await expect.poll(() => paused(b)).toBe(false)
+  await expect.poll(() => gap(a, b)).toBeLessThan(0.3)
+  await a.waitForTimeout(3300)
+  expect(await a.evaluate(() => window.pauses)).toBe(0)
+  expect((await pc.room()).clock.rev).toBe(rev)
+
+  // A longer one stops the movie, because only one viewer is left.
+  await stop()
+  await a.waitForTimeout(1500)
+  expect(await paused(a)).toBe(false)
+  await expect.poll(() => paused(a)).toBe(true)
+  await expect(a.getByText(/Ana is away/)).toBeVisible()
+  // The phone that stopped can still return without anybody's help.
+  await press(b, 'Rejoin the movie')
+  await expect(a.getByText('Ana is back. Press play to go on.')).toBeVisible()
+  await press(b, 'Play')
+  for (const p of [a, b]) await expect.poll(() => paused(p)).toBe(false)
+  await expect.poll(() => gap(a, b)).toBeLessThan(0.3)
+
+  // A phone in the background stops only itself, and rejoins when it is opened again.
+  const background = (hidden) =>
+    b.evaluate((value) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => value })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, hidden)
+  await background(true)
+  await expect.poll(() => paused(b)).toBe(true)
+  await expect(row(a, 'Ana')).toContainText('Away')
+  expect(await paused(a)).toBe(false)
+  await background(false)
+  await expect.poll(() => paused(b)).toBe(false)
+  await expect.poll(() => gap(a, b)).toBeLessThan(0.3)
+  expect(await paused(a)).toBe(false)
+  expect([a.errors, b.errors]).toEqual([[], []])
+  for (const p of [a, b]) await p.context().close()
 })

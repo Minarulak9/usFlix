@@ -1,6 +1,6 @@
 # Phase 1 results
 
-Measured on one Windows 10 PC with desktop Chrome, 24 December 2026. **Phase 1 is still open.** Nothing here covers a phone, a second network or a clean Windows account yet.
+Measured on one Windows 10 PC and one Android phone with Chrome 159, 24 December 2026. **Phase 1 is still open.** Nothing here covers an iPhone, a second network or a clean Windows account yet.
 
 ## Where it works
 
@@ -8,8 +8,24 @@ Measured on one Windows 10 PC with desktop Chrome, 24 December 2026. **Phase 1 i
 | --- | --- | --- | --- | --- | --- |
 | Windows Chrome | Works | Unverified | Unverified | Unverified | Unverified |
 | Windows WebView2 | Unverified | Unverified | Unverified | Unverified | Unverified |
-| Android Chrome | — | Unverified | Unverified | Unverified | Unverified |
+| Android Chrome | — | Works over the phone's own hotspot | Unverified | Unverified | Unverified |
 | iPhone Safari | — | Unverified | Unverified | Unverified | Unverified |
+
+### The Android run
+
+The phone gave the PC its internet through its hotspot, so both were on one local network. The saved report says "Mobile data", but the route was a private network address. This is not evidence for cellular or separate networks.
+
+| Check | Result |
+| --- | --- |
+| Full 30 MB movie, direct | Identical, twice |
+| Connection, first picture | 0.5 s, 1.4 s |
+| Jump ahead | 0.5 s. Jumping back was not recorded |
+| Pauses while loading | None, at the test's limit of 12 Mbit/s |
+| Storage | 456 MB/s writing in mixed order |
+| Own movie on the phone | Works, 31 MB |
+| Away for 74 seconds | Connection kept. The phone paused the movie and it went on afterwards. The download had already finished |
+| Camera in a call | 1,299 frames came back |
+| Microphone, and a call during a movie | **Not tested.** Neither was on, and the page wrongly accepted that. It no longer does |
 
 Phone-sized windows in desktop Chrome check the layout only. They say nothing about a phone's storage, sound or video support.
 
@@ -45,7 +61,7 @@ Phone-sized windows in desktop Chrome check the layout only. They say nothing ab
 - **No external ICE servers.** The helper is given none. Whether that is enough between homes is the main open question.
 - **An own small index reader and remuxer.** Every sample agrees with MP4Box.js, and FFmpeg decodes the rebuilt video to the same pictures and sound. MP4Box.js stays a development dependency.
 - **Parts are stored in arrival order.** Writing far ahead in an empty file made Windows fill the gap first and stalled playback for over 25 seconds.
-- **Call during a movie.** It starts nothing by itself and leaves the movie alone. Only simulated devices were used. Echo, Bluetooth, locking and interruptions are unverified.
+- **Call during a movie.** It starts nothing by itself and leaves the movie alone. Sound was tested only with simulated devices. A real camera worked on the Android phone and the PC. Echo, Bluetooth, locking and interruptions are unverified.
 
 ## Desktop package
 

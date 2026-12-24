@@ -39,14 +39,6 @@
 .meta + [role='status'] {
   margin-top: 16px;
 }
-.filename {
-  font-size: 13px;
-  color: var(--dim);
-  margin-top: 4px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
-}
 .seats .person {
   gap: 12px;
   padding: 11px 0;
@@ -57,28 +49,6 @@
 }
 .person span {
   text-align: right;
-}
-.avatar {
-  width: 42px;
-  height: 42px;
-  flex: none;
-  border-radius: 50%;
-  background: url('../design/UsFlix-Player.png') 83.74% 2.43% / 2772% auto;
-  box-shadow: 0 0 0 1px #ffffff54;
-}
-.avatar.host {
-  background-position: 87.89% 2.43%;
-}
-.pair {
-  display: flex;
-  margin-right: 14px;
-}
-.pair .avatar {
-  height: 33px;
-  width: 33px;
-}
-.pair .avatar + .avatar {
-  margin-left: -6px;
 }
 .standby {
   position: absolute;
@@ -101,26 +71,8 @@
   color: #e4d8e8;
   text-align: center;
 }
-.latency {
-  display: flex;
-  gap: 7px;
-  justify-content: center;
-  align-items: center;
-  font-size: 12px;
-  color: var(--dim);
-  margin: 8px 0;
-}
-.latency i {
-  background: var(--mint);
-  width: 6px;
-  height: 6px;
-}
-.slow i {
-  background: #ffcb7b;
-}
 .stopPreview,
-.unlock,
-.break {
+.unlock {
   position: absolute;
   background: var(--glass);
   padding: 0 15px;
@@ -140,11 +92,6 @@
   bottom: max(14px, var(--safe-bottom));
   right: max(18px, var(--safe-right));
   opacity: 0.85;
-}
-.wide .controls .break {
-  width: auto;
-  bottom: calc(100% + 3px);
-  right: max(20px, var(--safe-right));
 }
 .controls {
   background: linear-gradient(transparent, #0007 22%, #000e);
@@ -345,9 +292,6 @@ a:focus-visible {
   .room button.main {
     min-height: 46px;
   }
-  .room .latency {
-    margin: 0;
-  }
   .card .frame header {
     padding-left: max(14px, var(--safe-left));
     padding-right: 14px;
@@ -374,9 +318,6 @@ a:focus-visible {
     justify-content: space-around;
   }
   .wide:not(.turned) .keys .grow {
-    display: none;
-  }
-  .wide:not(.turned) .pair {
     display: none;
   }
   .wide:not(.turned) .frame .keys button {
@@ -417,9 +358,8 @@ a:focus-visible {
   }
 }
 @media (max-height: 375px) {
-  .wide .controls .break {
+  .wide .controls .extras {
     bottom: calc(100% - 10px);
-    padding: 0 10px;
   }
   .wide .controls .keys button {
     width: 44px;

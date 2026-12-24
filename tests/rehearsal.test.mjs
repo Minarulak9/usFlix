@@ -93,7 +93,7 @@ function kit(t, deskPort, key = goodKey) {
   const view = async () => (await fetch(desk + '/room')).json()
   const action = (name) => fetch(desk + '/action/' + name, { method: 'POST', headers: { origin: desk } })
   // Phones arrive through ngrok, which passes on the public host name.
-  const call = (method, path, { cookie = '', body, type = 'application/json' } = {}) =>
+  const call = (method, path, { cookie = '', body, type = 'application/json', from = '7.7.7.7' } = {}) =>
     new Promise((done, fail) => {
       const data =
         body === undefined || Buffer.isBuffer(body) || typeof body === 'string'
@@ -109,6 +109,7 @@ function kit(t, deskPort, key = goodKey) {
             host: remote.slice(8),
             origin: remote,
             cookie,
+            'x-forwarded-for': from,
             ...(data ? { 'content-type': type } : {}),
           },
         },
@@ -121,11 +122,21 @@ function kit(t, deskPort, key = goodKey) {
       req.on('error', fail)
       req.end(data)
     })
-  const enter = (link, cookie) =>
-    call('POST', '/api/join', { cookie, body: { invite: link.split('#')[1] } })
+  const enter = (link, more, cookie, from) =>
+    call('POST', '/api/join', {
+      cookie,
+      from,
+      body: { protocol: 2, invite: link.split('#')[1], ...more },
+    })
+  const guest = (v, name = 'Sam', cookie) => enter(v.invite.link, { pin: v.pin, name }, cookie)
+  async function phone() {
+    await post('/phone')
+    return enter((await view()).phone.link)
+  }
   async function connect(cookie) {
     const s = io('http://127.0.0.1:' + port, {
       forceNew: true,
+      auth: { protocol: 2 },
       extraHeaders: { cookie, origin: remote, host: remote.slice(8) },
       transports: ['websocket'],
       reconnection: false,
@@ -149,7 +160,7 @@ function kit(t, deskPort, key = goodKey) {
     return until(async () => {
       const v = await view()
       // A dashboard refresh must never pair the new address with a cancelled link.
-      if (v.remote) assert.ok(v.host.startsWith(remote) && v.guest.startsWith(remote), v.host)
+      if (v.remote) assert.ok(v.invite.link.startsWith(remote) && v.invite.qr, v.invite.link)
       return v.remote && v
     }, 'address')
   }
@@ -157,7 +168,7 @@ function kit(t, deskPort, key = goodKey) {
     fetch(desk + path, {
       method: 'POST',
       headers: { origin: desk, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify(body ?? {}),
     })
   const log = () => (existsSync(logFile) ? readFileSync(logFile, 'utf8').trim().split('\n') : [])
   // Waits until connecting stops, and returns what the dashboard then says.
@@ -165,7 +176,7 @@ function kit(t, deskPort, key = goodKey) {
     until(
       async () => {
         const v = await view()
-        assert.deepEqual([v.remote, v.qr], ['', ''])
+        assert.deepEqual([v.remote, v.invite.qr], ['', ''])
         return !v.running && v
       },
       'giving up',
@@ -173,7 +184,7 @@ function kit(t, deskPort, key = goodKey) {
     )
   return {
     ...{ desk, port, dir, keyFile, logFile, internet, launch, start, view, action, post, log, stopped },
-    ...{ call, enter, connect, open },
+    ...{ call, enter, guest, phone, connect, open },
   }
 }
 const film = { sample: 'd'.repeat(64), bytes: 5000, duration: 600 }
@@ -189,14 +200,14 @@ const jpeg = Buffer.from([
   255, 216, 255, 224, 0, 4, 0, 0, 255, 192, 0, 11, 8, 0, 9, 0, 9, 1, 1, 17, 0, 255, 217,
 ])
 async function sit(k, links) {
-  const [host, guest] = [(await k.enter(links.host)).cookie, (await k.enter(links.guest)).cookie]
+  const [host, guest] = [(await k.phone()).cookie, (await k.guest(links)).cookie]
   const a = await k.connect(host),
     b = await k.connect(guest)
   for (const s of [a, b]) {
     s.emit('file', film)
     s.emit('ready', true)
   }
-  await until(() => a.view.seats.host.ready && a.view.seats.guest.ready, 'ready')
+  await until(() => a.view.people.filter((p) => p.ready).length === 2, 'ready')
   return { host, guest, a, b }
 }
 
@@ -205,19 +216,17 @@ describe('movie nights', { concurrency: true }, () => {
   test('two dates run one after the other with nothing left over', { timeout: 45000 }, async (t) => {
     const k = kit(t, 4300)
     let server = await k.start()
-    await k.post('/details', { title: 'First date', download: '' })
     // The address is shown only once it works.
     await k.action('connect')
     const waiting = await k.view()
-    assert.deepEqual([waiting.remote, waiting.qr, waiting.running], ['', '', true])
+    assert.deepEqual([waiting.remote, waiting.invite.qr, waiting.running], ['', '', true])
     assert.match(waiting.status, /^Connecting/)
     const first = await until(async () => {
       const v = await k.view()
       return v.remote && v
     }, 'address')
     assert.deepEqual(k.log(), ['forward 127.0.0.1:4301', 'open'])
-    assert.equal(first.details.title, 'First date')
-    assert.ok(first.qr)
+    assert.ok(first.invite.qr)
     const { host, guest, a, b } = await sit(k, first)
     await a.timeout(2000).emitWithAck('chat', { id: 'message-one', text: 'first night' })
     const { id: photo } = JSON.parse(
@@ -227,9 +236,10 @@ describe('movie nights', { concurrency: true }, () => {
     assert.equal((await save(plan(1, { kind: 'photo', photo, mode: 'now' }))).status, 204)
     assert.equal((await save(plan(2, { at: 500, mode: 'schedule' }))).status, 204)
     await until(() => b.gifts?.length === 1, 'gift')
-    a.emit('command', { action: 'play', rev: a.view.clock.rev })
+    const film = () => ({ rev: a.view.clock.rev, film: a.view.film.version })
+    a.emit('command', { action: 'play', ...film() })
     await until(() => a.view.clock.started, 'play')
-    a.emit('command', { action: 'seek', pos: 120, rev: a.view.clock.rev })
+    a.emit('command', { action: 'seek', pos: 120, ...film() })
     await until(() => a.view.clock.pos === 120, 'seek')
 
     // Starting UsFlix again by accident must not disturb the date.
@@ -249,7 +259,7 @@ describe('movie nights', { concurrency: true }, () => {
     await until(() => k.log().slice(-2).join() === 'close,disconnect', 'address closes')
     const ended = await k.view()
     assert.match(ended.status, /Room ended/)
-    assert.deepEqual([ended.details.title, ended.remote], ['', ''])
+    assert.deepEqual([ended.film, ended.remote, ended.people], [null, '', []])
 
     await k.action('quit')
     assert.deepEqual(await within(server.gone, 'server exit'), [0, null])
@@ -259,9 +269,9 @@ describe('movie nights', { concurrency: true }, () => {
     const second = await k.open()
     // The address stays the same, but nothing from the first date opens it.
     assert.equal(second.remote, first.remote)
-    assert.notEqual(second.guest, first.guest)
-    assert.equal((await k.enter(first.guest)).status, 403)
-    assert.equal(JSON.parse((await k.call('GET', '/api/me', { cookie: guest })).text).role, null)
+    assert.notEqual(second.invite.link, first.invite.link)
+    assert.equal((await k.guest(first)).status, 403)
+    assert.equal(JSON.parse((await k.call('GET', '/api/me', { cookie: guest })).text).status, 'none')
     assert.equal((await k.call('GET', '/api/photos/' + photo, { cookie: host })).status, 404)
     const next = await sit(k, second)
     assert.deepEqual([next.b.messages.items, next.b.notes, next.b.gifts], [[], [], []])
@@ -277,30 +287,37 @@ describe('movie nights', { concurrency: true }, () => {
     await within(server.gone, 'server exit')
   })
   test(
-    'invitations renew without clearing a room and reopen for their own phone',
+    'a new link keeps the room, and guesses from one phone block only that phone',
     { timeout: 30000 },
     async (t) => {
       const k = kit(t, 4302)
+      // People who tried the room on this PC do not come along to the internet.
       await k.start()
       const links = await k.open()
-      assert.deepEqual(links.invites, { host: 'open', guest: 'open' })
-      const { cookie } = await k.enter(links.host)
-      const a = await k.connect(cookie)
+      const a = await k.connect((await k.phone()).cookie)
       await a.timeout(2000).emitWithAck('chat', { id: 'message-two', text: 'waiting for you' })
-      await k.action('guest')
+      const sam = await k.guest(links)
+      await k.post('/invite')
       const renewed = await k.view()
-      assert.notEqual(renewed.guest, links.guest)
-      assert.equal((await k.enter(links.guest)).status, 403)
-      const guest = await k.enter(renewed.guest)
-      const b = await k.connect(guest.cookie)
+      assert.notEqual(renewed.invite.link, links.invite.link)
+      assert.equal((await k.guest(links, 'Late')).status, 403)
+      // Whoever is inside stays inside, also when they tap the old link again.
+      const b = await k.connect(sam.cookie)
       assert.equal(b.messages.items[0].text, 'waiting for you')
-      // The same phone may tap its link again. Anyone else is refused.
-      assert.deepEqual(JSON.parse((await k.enter(renewed.guest, guest.cookie)).text), { role: 'guest' })
-      assert.equal((await k.enter(renewed.guest)).status, 403)
-      assert.equal((await k.enter(renewed.guest, cookie)).status, 403)
+      assert.equal(JSON.parse((await k.guest(links, 'Sam', sam.cookie)).text).status, 'in')
       b.close()
-      await until(async () => !(await k.view()).seats.guest.online, 'guest offline')
-      assert.equal((await k.view()).invites.guest, 'joined')
+      await until(async () => !(await k.view()).people.find((p) => p.name === 'Sam').online, 'offline')
+      // The address is the last one in the list. The rest is whatever the visitor claims.
+      const guess = (from) =>
+        k.enter(
+          renewed.invite.link,
+          { name: 'X', pin: renewed.pin === '0000' ? '1111' : '0000' },
+          undefined,
+          from,
+        )
+      for (let i = 0; i < 5; i++) assert.equal((await guess('9.9.9.' + i + ', 1.1.1.1')).status, 403)
+      assert.equal((await guess('8.8.8.8, 1.1.1.1')).status, 429)
+      assert.equal((await guess('1.1.1.1, 2.2.2.2')).status, 403)
       const broken = await k.call('POST', '/api/join', { body: '{"invite":' })
       assert.deepEqual([broken.status, broken.text], [400, 'Bad Request'])
     },
@@ -317,12 +334,12 @@ describe('movie nights', { concurrency: true }, () => {
       await within(crashed.gone, 'crashed exit')
       writeFileSync(k.keyFile, 'test_only_revoked_key_000')
       const server = await k.start()
-      assert.equal((await k.enter(before.guest)).status, 403)
-      await k.post('/details', { title: 'Keep me', download: '' })
+      assert.equal((await k.guest(before)).status, 403)
+      await k.post('/name', { name: 'Keep me' })
       await k.action('connect')
       const failed = await k.stopped()
       assert.match(failed.status, /did not accept your key/)
-      assert.equal(failed.details.title, 'Keep me')
+      assert.equal(failed.hostName, 'Keep me')
       // The refusal repeats the key. It must not travel any further.
       assert.doesNotMatch(JSON.stringify(failed) + server.output, /revoked/)
 
@@ -367,7 +384,8 @@ describe('movie nights', { concurrency: true }, () => {
 
     const saved = await k.post('/key', { key: '  ngrok config add-authtoken ' + goodKey + '\n' })
     assert.deepEqual([saved.status, await saved.text()], [204, ''])
-    assert.equal(readFileSync(k.keyFile, 'utf8'), goodKey)
+    // Protected when the Windows helper has been built, and plain text without it.
+    assert.match(readFileSync(k.keyFile, 'utf8'), RegExp('^(dpapi:[A-Za-z0-9+/]+=*|' + goodKey + ')$'))
     const opened = await k.open()
     assert.equal(opened.key, true)
     for (const key of ['', goodKey]) assert.equal((await k.post('/key', { key })).status, 409)
@@ -432,7 +450,7 @@ describe('movie nights', { concurrency: true }, () => {
     await k.action('connect')
     assert.match((await k.stopped()).status, /used up/)
     // Nothing was reset, because nothing opened.
-    assert.equal((await k.view()).guest, before.guest)
+    assert.equal((await k.view()).invite.link, before.invite.link)
   })
   test('a dropped connection returns without ending the room', { timeout: 30000 }, async (t) => {
     const k = kit(t, 4314)
@@ -445,14 +463,17 @@ describe('movie nights', { concurrency: true }, () => {
       return v.status && v
     }, 'drop')
     assert.match(down.status, /Reconnecting by itself/)
-    assert.deepEqual([down.running, down.remote, down.guest], [true, links.remote, links.guest])
+    assert.deepEqual(
+      [down.running, down.remote, down.invite.link],
+      [true, links.remote, links.invite.link],
+    )
     // The network is back before the address is.
     rmSync(k.logFile + '.lost')
     await pause(1000)
     assert.equal((await k.view()).status, down.status)
     k.internet.mode = 'open'
     await until(async () => (await k.view()).status === '', 'return')
-    assert.equal((await k.view()).guest, links.guest)
+    assert.equal((await k.view()).invite.link, links.invite.link)
     assert.deepEqual(k.log(), ['forward 127.0.0.1:4315', 'open'])
   })
 })

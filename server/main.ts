@@ -1,50 +1,51 @@
 import express, { type Response } from 'express'
 import { createServer, type IncomingMessage } from 'node:http'
 import { randomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import QRCode from 'qrcode'
 import { Server, type Socket } from 'socket.io'
+import { Access, cleanName, type Member } from './access.js'
 import { Room } from './timeline.js'
 import { History } from './history.js'
 import { Chat, bucket } from './chat.js'
 import { Gifs } from './gifs.js'
 import { Surprises } from './surprises.js'
-import {
-  explain,
-  LIMIT,
-  looksLikeKey,
-  OFFLINE,
-  openAddress,
-  readKey,
-  saveKey,
-  visit,
-} from './address.js'
+import { Online } from './online.js'
+import { Film } from './film.js'
+import { canPick, hasHelper, pickMovie } from './native.js'
+import { Engine } from './helper.js'
+import { Call } from './call.js'
+import { MOST_AT_ONCE, Share, speedLimits } from './share.js'
+import { looksLikeKey, readKey, saveKey } from './address.js'
 import { alreadyRunning, bind, openBrowser } from './startup.js'
 import {
-  NOTE_LIMIT,
-  roles,
+  active,
+  CAPACITY,
   emojis,
-  ready,
+  HOST_LINK,
+  isHost,
+  NOTE_LIMIT,
+  OFFER_LIMIT,
   position,
-  type Role,
+  PROTOCOL,
+  type Author,
+  type Closing,
+  type JoinProblem,
+  type JoinReply,
+  type Me,
   type Note,
+  type Outcome,
   type Receipt,
   type Reaction,
-  type Closing,
 } from '../shared/room.js'
+import type { DeskView } from '../shared/desk.js'
 
 const port = Number(process.env.ROOM_PORT || 4171),
   admin = Number(process.env.DESK_PORT || 4170)
 const local = 'http://127.0.0.1:' + port,
   desk = 'http://127.0.0.1:' + admin
+const version: string = JSON.parse(readFileSync('package.json', 'utf8')).version
 const key = () => randomBytes(32).toString('hex')
-const ticket = () => ({
-  invite: key(),
-  used: '',
-  expires: Date.now() + 3600000,
-  session: '',
-  socket: null as Socket | null,
-})
-const access = { host: ticket(), guest: ticket() }
 const app = express(),
   consoleApp = express(),
   http = createServer(app),
@@ -66,19 +67,43 @@ for (const [server, wanted] of [
 }
 // Everything below runs without waiting, so no request arrives before its route exists.
 const history = new History(process.env.USFLIX_DB)
+const proof = key()
 let room = new Room(),
-  remote = '',
-  address: ReturnType<typeof openAddress> | undefined,
+  access = new Access(),
   ngrokKey = readKey(),
-  status = ''
+  hostName = history.name() || 'Host',
+  film: Film | undefined,
+  filmStatus: 'ok' | 'missing' | 'changed' = 'ok'
+const online = new Online('127.0.0.1:' + port, proof, () => {
+  // Links made for testing on this PC must not open the public room.
+  for (const m of access.list()) if (m.seat === 'guest') dismiss(m, 'replaced')
+  access.renewInvite()
+})
+const engine = new Engine(),
+  share = new Share(engine, () => {
+    room.state.settings.share = share.on
+    publish()
+  })
+const call = new Call(engine, () => publish())
+const sockets = new Map<string, Socket>()
 const clips = new Map<string, { meta: Note; bytes: Buffer }>()
 const gifs = new Gifs(process.env.USFLIX_GIFS)
 const chat = new Chat(gifs.has)
 const surprises: Surprises = new Surprises(history.db, process.env.USFLIX_SURPRISES, () => tellHost())
-// Addressed to the host's own connection. Nothing about plans is ever broadcast.
+
+// Addressed to the host's own devices. Nothing about plans is ever broadcast.
 function tellHost() {
-  access.host.socket?.emit('surprises', surprises.list())
+  for (const m of access.list()) if (isHost(m)) sockets.get(m.id)?.emit('surprises', surprises.list())
 }
+function tellGifts() {
+  for (const m of access.list()) sockets.get(m.id)?.emit('gifts', giftsFor(m))
+}
+const giftsFor = (m: Member) => (isHost(m) ? surprises.released : surprises.releasedTo(m.id))
+const author = (m: Member): Author => ({
+  id: m.id,
+  name: m.name,
+  host: isHost(m),
+})
 // The loudest moment in each part of a voice message, from 0 to 9.
 function wave(wav: Buffer) {
   const samples = Math.floor((wav.length - 44) / 2),
@@ -98,32 +123,49 @@ function wave(wav: Buffer) {
 }
 const notes = () => [...clips.values()].map((v) => v.meta)
 function allowed(req: IncomingMessage) {
-  const origin = req.headers.origin
-  const from = origin || (req.headers.host === local.slice(7) ? local : 'https://' + req.headers.host)
+  const { remote } = online,
+    { host, origin } = req.headers
+  const from = origin || (host === local.slice(7) ? local : 'https://' + host)
   return (
     (from === local || (!!remote && from === remote)) &&
-    (req.headers.host === local.slice(7) || (!!remote && req.headers.host === remote.slice(8)))
+    (host === local.slice(7) || (!!remote && host === remote.slice(8)))
   )
 }
+function visitor(req: IncomingMessage) {
+  return access.bySession(req.headers.cookie?.match(/(?:^|;\s*)usflix=([a-f0-9]{64})(?:;|$)/)?.[1])
+}
 function who(req: IncomingMessage) {
-  const session = req.headers.cookie?.match(/(?:^|;\s*)usflix=([a-f0-9]{64})(?:;|$)/)?.[1]
-  return roles.find((r) => access[r].session === session)
+  const member = visitor(req)
+  return member?.status === 'in' ? member : undefined
+}
+// ngrok adds the visitor's address at the end. Anything before that is the visitor's own claim.
+function source(req: IncomingMessage) {
+  if (req.headers.host === local.slice(7)) return 'this PC'
+  return (
+    String(req.headers['x-forwarded-for'] ?? '')
+      .split(',')
+      .at(-1)!
+      .trim() || 'unknown'
+  )
 }
 for (const site of [app, consoleApp]) {
   site.disable('x-powered-by')
-  site.use((_req, res, next) => {
+  site.use((req, res, next) => {
+    // The movie plays from the private side, and only for a page opened on this PC.
+    const media = req.headers.host === local.slice(7) ? ' ' + desk : ''
     res.set({
       'Cache-Control': 'no-store',
       'Referrer-Policy': 'no-referrer',
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy':
-        "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' wss: ws:",
+        "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; img-src 'self' data: blob:; media-src 'self' blob:" +
+        media +
+        "; worker-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' wss: ws:",
     })
     next()
   })
 }
 // Lets this server recognise itself through the public address. It reveals nothing.
-const proof = key()
 app.get('/api/up', (_, res) => res.send(proof))
 app.use((req, res, next) => {
   if (!allowed(req) || (req.method !== 'GET' && !req.headers.origin)) return res.sendStatus(403)
@@ -138,6 +180,7 @@ const io = new Server(http, {
 })
 function publish() {
   const state = room.state
+  state.call = call.people
   if (!state.clock.started) state.resume = history.read(state)
   else if (!state.clock.playing) history.save(state)
   io.emit('state', state)
@@ -145,31 +188,118 @@ function publish() {
 setInterval(() => {
   if (room.state.clock.playing) history.save(room.state)
 }, 5000).unref()
-app.post('/api/join', express.json({ limit: 512 }), (req, res) => {
-  const role = roles.find(
-    (r) => access[r].invite && access[r].invite === req.body?.invite && access[r].expires > Date.now(),
-  )
-  if (!role) {
-    // Tapping the same invitation again returns to the seat it already opened.
-    const mine = who(req)
-    if (mine && access[mine].used && access[mine].used === req.body?.invite)
-      return res.json({ role: mine })
-    return res.sendStatus(403)
+
+// Gives a member a place in the room. Everything before this is only a request.
+function admit(member: Member) {
+  member.status = 'in'
+  if (!isHost(member))
+    member.name = access.unique(member.name, [
+      hostName,
+      ...access
+        .list()
+        .filter((m) => m !== member && m.status === 'in')
+        .map((m) => m.name),
+    ])
+  room.add(member.id, member.name, member.seat, member.remote)
+  publish()
+}
+// Takes the place away at once, wherever that device is.
+function dismiss(member: Member, reason: Closing) {
+  const socket = sockets.get(member.id)
+  sockets.delete(member.id)
+  if (reason === 'removed') access.refuse(member)
+  else access.forget(member)
+  share.forget(member.id)
+  call.leave(member.id)
+  room.remove(member.id)
+  if (!isHost(member)) surprises.guestLeft(member.id)
+  socket?.emit('closed', reason)
+  socket?.disconnect(true)
+}
+// One place always stays free for the host.
+function hasRoom(now = Date.now()) {
+  const guests = access.list().filter((m) => m.seat === 'guest' && m.status === 'in')
+  if (guests.length < CAPACITY - 1) return true
+  // Somebody who left long ago makes way for somebody who is here.
+  const gone = guests
+    .filter((m) => !sockets.has(m.id) && now - m.since > 120000)
+    .sort((a, b) => a.since - b.since)[0]
+  if (gone) dismiss(gone, 'replaced')
+  return !!gone
+}
+app.post('/api/join', express.json({ limit: 1024 }), (req, res) => {
+  const { protocol, invite, pin, name } = req.body ?? {},
+    from = source(req),
+    known = visitor(req)
+  const reply = (body: JoinReply, code = 200) => res.status(code).json(body)
+  const refuse = (error: JoinProblem, wait?: number) =>
+    reply(
+      { error, ...(wait ? { wait } : {}) },
+      error === 'slow' ? 429 : ['full', 'name', 'update'].includes(error) ? 409 : 403,
+    )
+  const enter = (member: Member) => {
+    res.cookie('usflix', member.session, {
+      httpOnly: true,
+      sameSite: 'strict',
+      secure: req.headers.origin !== local,
+      path: '/',
+    })
+    reply({
+      status: member.status === 'in' ? 'in' : 'waiting',
+      id: member.id,
+      seat: member.seat,
+    })
   }
-  if (who(req) && who(req) !== role) return res.sendStatus(409)
-  const seat = access[role]
-  seat.used = seat.invite
-  seat.invite = ''
-  seat.session = key()
-  res.cookie('usflix', seat.session, {
-    httpOnly: true,
-    sameSite: 'strict',
-    secure: req.headers.origin !== local,
-    path: '/',
-  })
-  res.json({ role })
+  if (protocol !== PROTOCOL) return refuse('update')
+  if (typeof invite === 'string' && invite.startsWith(HOST_LINK)) {
+    const problem = access.usePairing(from, invite.slice(HOST_LINK.length))
+    if ('error' in problem) {
+      // Tapping the same code again returns to the place it already opened.
+      if (known && isHost(known) && known.status === 'in' && problem.error === 'link')
+        return enter(known)
+      return refuse(problem.error, problem.wait)
+    }
+    const { member } = problem
+    if (known) dismiss(known, 'replaced')
+    const before = access.list().find((m) => m.seat === member.seat && m !== member)
+    if (before) dismiss(before, 'replaced')
+    member.name = hostName
+    admit(member)
+    return enter(member)
+  }
+  if (known?.status === 'refused') return refuse('removed')
+  if (known) return enter(known)
+  const problem = access.check(from, invite, pin)
+  if (problem) return refuse(problem.error, problem.wait)
+  const label = cleanName(name)
+  if (!label) return refuse('name')
+  // Nothing waits between this check and taking the place, so two people cannot share the last one.
+  if (!access.approval && !hasRoom()) return refuse('full')
+  if (access.approval && access.list().filter((m) => m.status === 'waiting').length >= 20)
+    return refuse('full')
+  const member = access.enroll(label, 'guest', 'waiting')
+  if (!access.approval) admit(member)
+  enter(member)
 })
-app.get('/api/me', (req, res) => res.json({ role: who(req) || null }))
+app.post('/api/leave', (req, res) => {
+  const member = visitor(req)
+  if (member && member.status !== 'refused') {
+    dismiss(member, 'replaced')
+    publish()
+  }
+  res.sendStatus(204)
+})
+app.get('/api/me', (req, res) => {
+  const m = visitor(req)
+  const me: Me = {
+    protocol: PROTOCOL,
+    status: m?.status ?? 'none',
+    id: m?.id ?? '',
+    seat: m?.seat ?? null,
+  }
+  if (m) m.since = Date.now()
+  res.json(me)
+})
 app.get('/api/notes/:id', (req, res) => {
   const item = clips.get(req.params.id)
   if (!who(req) || !item) return res.sendStatus(404)
@@ -180,10 +310,10 @@ app.post(
   (req, res, next) => (who(req) ? next() : res.sendStatus(401)),
   express.raw({ type: 'audio/wav', limit: 1050000 }),
   (req, res) => {
-    const role = who(req),
+    const member = who(req),
       b = req.body
     if (
-      !role ||
+      !member ||
       !Buffer.isBuffer(b) ||
       b.length < 46 ||
       b.toString('ascii', 0, 4) !== 'RIFF' ||
@@ -199,7 +329,7 @@ app.post(
       return res.sendStatus(400)
     const meta: Note = {
       id: key(),
-      role,
+      by: author(member),
       time: Date.now(),
       seconds: (b.length - 44) / 32000,
       wave: wave(b),
@@ -210,6 +340,31 @@ app.post(
     res.json(meta)
   },
 )
+// Introduces a device to the part that sends the movie. The movie itself never passes here.
+const mayFetch: express.RequestHandler = (req, res, next) => {
+  if (!who(req)) return res.sendStatus(401)
+  if (!share.on) return res.status(409).json({ error: 'off' })
+  next()
+}
+app.post('/api/movie/turn', mayFetch, (req, res) => {
+  res.json({ place: share.turn(who(req)!.id) })
+})
+app.post('/api/movie/connect', mayFetch, express.json({ limit: OFFER_LIMIT }), async (req, res) => {
+  const member = who(req)
+  if (!member || typeof req.body?.sdp !== 'string') return res.sendStatus(400)
+  const answer = await share.connect(member.id, req.body.sdp)
+  res.status('error' in answer ? 409 : 200).json(answer)
+})
+// Joining is always this one deliberate request. Nothing else opens a call connection.
+app.post('/api/call/connect', express.json({ limit: OFFER_LIMIT }), async (req, res) => {
+  const member = who(req)
+  if (!member) return res.sendStatus(401)
+  if (typeof req.body?.sdp !== 'string') return res.sendStatus(400)
+  if (!room.state.settings.call || !hasHelper()) return res.status(409).json({ error: 'off' })
+  if (!sockets.has(member.id)) return res.status(409).json({ error: 'failed' })
+  const answer = await call.join(member.id, req.body.sdp)
+  res.status('error' in answer ? 409 : 200).json(answer)
+})
 app.get('/api/gifs', async (req, res) => {
   if (!who(req)) return res.sendStatus(401)
   await gifs.scan()
@@ -223,19 +378,26 @@ app.get('/api/gifs/:id', async (req, res) => {
   res.type('image/gif').send(bytes)
 })
 // Guests get the same answer whether or not a surprise exists.
-const hostOnly: express.RequestHandler = (req, res, next) =>
-  who(req) === 'host' ? next() : res.sendStatus(404)
+const hostOnly: express.RequestHandler = (req, res, next) => {
+  const member = who(req)
+  if (member && isHost(member)) next()
+  else res.sendStatus(404)
+}
 const answer = (res: Response, problem: string | null) =>
   problem ? res.status(problem === 'busy' ? 409 : 400).json({ error: problem }) : res.sendStatus(204)
 app.post('/api/surprises', hostOnly, express.json({ limit: 16384 }), (req, res) => {
   followMovie()
   answer(
     res,
-    surprises.save(req.body, {
-      started: room.state.clock.started,
-      position: position(room.state.clock, Date.now()),
-      duration: room.duration(),
-    }),
+    surprises.save(
+      req.body,
+      {
+        started: room.state.clock.started,
+        position: position(room.state.clock, Date.now()),
+        duration: room.duration(),
+      },
+      room.state.people.filter((p) => !isHost(p)).map((p) => p.id),
+    ),
   )
 })
 app.post('/api/surprises/:id/cancel', hostOnly, (req, res) => {
@@ -255,8 +417,10 @@ app.post(
   },
 )
 app.get('/api/photos/:id', async (req, res) => {
-  const role = who(req)
-  const bytes = role ? await surprises.photo(req.params.id, role === 'host') : null
+  const member = who(req)
+  const bytes = member
+    ? await surprises.photo(req.params.id, isHost(member) ? undefined : member.id)
+    : null
   if (!bytes) return res.sendStatus(404)
   res.type('image/jpeg').send(bytes)
 })
@@ -278,29 +442,48 @@ app.get('/api/pictures/:id', (req, res) => {
 })
 app.use(express.static('dist/site'))
 io.use((s, next) => {
-  const role = who(s.request)
-  if (!role || access[role].socket?.connected)
-    return next(new Error('This seat is already open or expired.'))
-  s.data.role = role
-  access[role].socket = s
+  const member = who(s.request)
+  if (s.handshake.auth?.protocol !== PROTOCOL) return next(new Error('update'))
+  if (!member) return next(new Error('expired'))
+  if (sockets.get(member.id)?.connected)
+    return next(new Error('This room is already open in another tab.'))
+  s.data.member = member
+  sockets.set(member.id, s)
   next()
 })
+// A short gap, such as a lift or a quick look at another app, does not disturb the group.
+function awhile(id: string, was: boolean) {
+  const prior = room
+  setTimeout(() => {
+    const p = room.find(id)
+    if (room !== prior || !p || (p.online && !p.away)) return
+    room.lost(p, was)
+    publish()
+  }, 3000).unref()
+}
 io.on('connection', (s) => {
-  const role: Role = s.data.role,
-    seat = room.state.seats[role]
-  // A new page has lost its File object. Keep the old fingerprint and position
-  // until the viewer selects the same movie or replaces it.
-  if (seat.file && s.handshake.auth?.loaded !== seat.file.sample) {
-    seat.ready = false
-    seat.reselect = true
-    seat.checking = false
-    room.hold('Choose the same movie again to resume.')
-  }
-  seat.online = true
+  const member: Member = s.data.member,
+    { id } = member,
+    host = isHost(member),
+    me = room.find(id)
+  // Removed in the moment between the check and the connection.
+  if (!me) return s.disconnect(true)
+  // A new page has lost its File object. Keep the old fingerprint until the viewer selects the
+  // same movie or replaces it.
+  if (me.file && s.handshake.auth?.loaded !== me.file.sample)
+    room.change(id, (p) => {
+      p.ready = p.checking = false
+      p.reselect = true
+    })
+  me.online = true
+  me.away = me.fetching = false
   s.emit('notes', notes())
   s.emit('messages', chat.log)
-  s.emit('gifts', surprises.released)
-  if (role === 'host') tellHost()
+  s.emit('gifts', giftsFor(member))
+  if (host) s.emit('surprises', surprises.list())
+  if (member.seat === 'pc') s.emit('source', localSource())
+  // A reloaded page is never put back into the call.
+  if (s.handshake.auth?.call !== true) call.leave(id)
   publish()
   let allowance = 60,
     window = Date.now()
@@ -308,15 +491,13 @@ io.on('connection', (s) => {
   const mayChat = bucket(20),
     mayReact = bucket(20)
   s.use(([event], next) => {
-    if (event === 'chat' || event === 'react') {
-      if (access[role].socket === s) next()
-      return
-    }
+    if (sockets.get(id) !== s) return
+    if (event === 'chat' || event === 'react') return next()
     if (Date.now() - window > 5000) {
       allowance = 60
       window = Date.now()
     }
-    if (--allowance >= 0 && access[role].socket === s) next()
+    if (--allowance >= 0) next()
   })
   s.on('time', (ack) => {
     if (typeof ack === 'function') ack(Date.now())
@@ -326,267 +507,475 @@ io.on('connection', (s) => {
       if (typeof ack === 'function') ack(receipt)
     }
     if (!mayChat()) return reply({ error: 'busy' })
-    const result = chat.add(role, draft)
+    const result = chat.add(author(member), draft)
     if (!result) return reply({ error: 'invalid' })
     if (result.fresh) io.emit('message', result.message)
     reply({ message: result.message })
   })
   s.on('react', (emoji) => {
     if (!emojis.includes(emoji) || !mayReact()) return
-    const reaction: Reaction = { role, emoji }
+    const reaction: Reaction = { by: author(member), emoji }
     s.broadcast.emit('reaction', reaction)
   })
   s.on('checking', (checking) => {
-    if (typeof checking !== 'boolean') return
-    seat.checking = checking
-    seat.ready = false
-    seat.reselect = !!seat.file
-    if (room.state.clock.playing) room.hold('Waiting for a movie file.')
+    if (typeof checking !== 'boolean' || me.remote) return
+    room.change(id, (p) => {
+      p.checking = checking
+      p.ready = false
+      p.reselect = !!p.file
+    })
     publish()
   })
   s.on('file', (file) => {
     history.save(room.state)
-    if (room.setFile(role, file)) publish()
+    if (room.setFile(id, file)) publish()
+  })
+  s.on('fetching', (value) => {
+    if (typeof value !== 'boolean' || me.remote) return
+    if (!value) share.leave(id)
+    if (me.fetching === value) return
+    me.fetching = value
+    publish()
+  })
+  s.on('call', (change, ack) => {
+    const problem = call.change(id, change)
+    if (typeof ack === 'function') ack(problem)
+  })
+  s.on('hangup', () => call.leave(id))
+  // Only the dashboard shows this, so it is not worth telling everybody.
+  s.on('got', (part) => {
+    if (Number.isFinite(part)) share.report(id, Math.max(0, Math.min(1, part)))
   })
   s.on('ready', (value) => {
-    if (typeof value !== 'boolean' || !seat.file || seat.checking || seat.reselect) return
-    seat.ready = value
-    if (!value) room.hold('Check playback on both phones.')
-    else if (ready(room.state)) room.state.reason = ''
+    if (typeof value !== 'boolean' || !me.file || me.checking || me.reselect) return
+    room.change(id, (p) => (p.ready = value))
     publish()
   })
-  s.on('command', (cmd) => {
-    // Release what is already due before the position moves.
-    followMovie()
-    if (room.command(role, cmd)) {
-      if (cmd.action === 'seek' || cmd.action === 'resume') surprises.jump(room.state.clock.pos)
-      if (room.state.clock.playing) history.save(room.state)
-      publish()
-    } else s.emit('state', room.state)
+  // What happened to this device alone. It never counts as somebody pressing pause.
+  s.on('away', (value) => {
+    if (typeof value !== 'boolean' || value === me.away) return
+    const was = active(room.state, me)
+    if (value) {
+      me.away = true
+      awhile(id, was)
+    } else room.change(id, (p) => (p.away = false))
+    publish()
+  })
+  s.on('stall', (value) => {
+    if (typeof value === 'boolean' && room.stall(id, value)) publish()
+  })
+  s.on('remote', (value) => {
+    if (typeof value !== 'boolean' || !host || me.remote === value) return
+    member.remote = value
+    room.change(id, (p) => {
+      Object.assign(p, {
+        remote: value,
+        ready: false,
+        checking: false,
+        reselect: false,
+        file: null,
+      })
+    })
+    publish()
+  })
+  s.on('command', (cmd, ack) => {
+    const outcome = act(id, cmd)
+    if ('error' in outcome) s.emit('state', room.state)
+    if (typeof ack === 'function') ack(outcome)
   })
   s.on('disconnect', () => {
-    if (access[role].socket !== s) return
-    access[role].socket = null
-    seat.online = false
+    if (sockets.get(id) !== s) return
+    sockets.delete(id)
+    member.since = Date.now()
+    const was = active(room.state, me)
+    me.online = false
     publish()
-    const prior = room
+    awhile(id, was)
     setTimeout(() => {
-      if (room === prior && !seat.online && room.state.seats[role] === seat) {
-        seat.ready = false
-        room.hold('Connection lost. Wait for both phones to be ready.')
-        publish()
-      }
-    }, 3000).unref()
+      if (!sockets.has(id)) call.leave(id)
+    }, 6000).unref()
   })
 })
+function act(id: string | null, cmd: any): Outcome {
+  // Release what is already due before the position moves.
+  followMovie()
+  const outcome = room.command(id, cmd)
+  if ('ok' in outcome) {
+    if (cmd.action === 'seek' || cmd.action === 'resume') surprises.jump(room.state.clock.pos)
+    if (room.state.clock.playing) history.save(room.state)
+    publish()
+  }
+  return outcome
+}
 function followMovie() {
   const c = room.state.clock
   if (c.started) surprises.advance(position(c, Date.now()))
 }
 setInterval(() => {
-  const c = room.state.clock
   followMovie()
-  surprises.pump({ online: room.state.seats.guest.online, ready: ready(room.state) }, (gift, done) => {
-    const guest = access.guest.socket
-    if (!guest) return done(false)
-    guest.timeout(5000).emit('gift', gift, (err: unknown, shown?: boolean) => {
+  const { state } = room
+  const guests = state.people
+    .filter((p) => !isHost(p))
+    .map((p) => ({ id: p.id, online: p.online, ready: active(state, p) }))
+  surprises.pump(guests, (gift, done) => {
+    const socket = sockets.get(gift.to)
+    if (!socket) return done(false)
+    socket.timeout(5000).emit('gift', gift, (err: unknown, shown?: boolean) => {
       // A hidden page declines at once, so the host can still cancel between offers.
       const ok = !err && shown !== false
       done(ok)
-      if (ok) io.emit('gifts', surprises.released)
+      if (ok) tellGifts()
     })
   })
-  if (c.playing && position(c, Date.now()) >= room.duration()) {
-    room.hold('Movie finished')
+  if (room.tick()) publish()
+}, 300).unref()
+// Forgets people who have been gone for a long time, so the list stays true.
+setInterval(() => {
+  const old = Date.now() - 1800000
+  for (const m of access.list()) {
+    if (m.status === 'waiting' && m.since < Date.now() - 60000) access.forget(m)
+    else if (m.status === 'in' && !isHost(m) && !sockets.has(m.id) && m.since < old)
+      dismiss(m, 'replaced')
+    else continue
     publish()
   }
-}, 300).unref()
+}, 15000).unref()
 
-function invalidate(r: Role, reason: Closing) {
-  const old = access[r]
-  access[r] = ticket()
-  old.socket?.emit('closed', reason)
-  old.socket?.disconnect(true)
-  room.state.seats[r] = { online: false, ready: false, file: null }
+// The movie picked on this PC. Its place on the disk never leaves this process.
+const localSource = () =>
+  film && room.state.film?.source === 'pc'
+    ? {
+        url: desk + '/film/' + film.token,
+        movie: {
+          bytes: film.bytes,
+          sample: film.sample,
+          duration: film.duration,
+        },
+      }
+    : null
+function tellSource() {
+  const pc = access.bySeat('pc')
+  if (pc) sockets.get(pc.id)?.emit('source', localSource())
 }
-function reset(reason: Closing, keepDetails = false) {
+function useFilm(next?: Film) {
+  // Permission to send counts for one movie only.
+  stopSharing()
   history.save(room.state)
-  const info = room.state.details
-  for (const r of roles) invalidate(r, reason)
+  const old = film
+  film = next
+  filmStatus = 'ok'
+  shownTitle = next ? history.titleOf(next) || next.suggested : ''
+  room.setFilm(next && next.duration ? describe(next) : null)
+  tellSource()
+  publish()
+  void old?.close()
+}
+let shownTitle = ''
+const describe = (f: Film) => ({
+  ...{
+    version: f.version,
+    bytes: f.bytes,
+    sample: f.sample,
+    duration: f.duration,
+  },
+  ...{ title: shownTitle, source: 'pc' as const },
+})
+setInterval(async () => {
+  const mine = film
+  if (!mine) return
+  const now = await mine.check().catch(() => 'missing' as const)
+  if (mine === film) filmStatus = now
+}, 3000).unref()
+
+function stopSharing() {
+  share.stop()
+  room.state.settings.share = false
+}
+function endRoom() {
+  stopSharing()
+  call.end()
+  engine.stop()
+  history.save(room.state)
+  for (const m of access.list()) dismiss(m, 'ended')
+  online.close('Room ended. The link, PIN and messages were cleared.')
   room = new Room()
-  if (keepDetails) room.state.details = info
+  access = new Access()
+  void film?.close()
+  film = undefined
+  shownTitle = ''
   clips.clear()
   chat.clear()
   surprises.expire()
 }
-function closeAddress() {
-  const current = address
-  address = undefined
-  remote = ''
-  current?.close()
-}
-function endRoom() {
-  closeAddress()
-  reset('ended')
-  status = 'Room ended. Links, messages and delivered surprises were cleared.'
-}
-const pause = (ms: number) => new Promise((next) => setTimeout(next, ms))
-async function connect() {
-  const mine = (address = openAddress('127.0.0.1:' + port, ngrokKey, () => void dropped()))
-  const current = () => mine === address
-  function fail(problem: string) {
-    if (!current()) return
-    closeAddress()
-    status = problem
-  }
-  // ngrok reconnects by itself and keeps the same address, so the room stays open meanwhile.
-  let drops = 0
-  async function dropped() {
-    if (!current() || !remote || ++drops > 1) return
-    status = 'The internet connection dropped. Reconnecting by itself. Your links stay the same.'
-    while (current()) {
-      const before = drops
-      const result = await visit(remote, proof)
-      if (!current()) return
-      if (result === 'works' && drops === before) {
-        drops = 0
-        status = ''
-        return
-      }
-      if (result === 'limit') status = LIMIT
-      await pause(3000)
-    }
-  }
-  status = 'Connecting to ngrok…'
-  const patience = setTimeout(() => fail(OFFLINE), 45000).unref()
-  let url: string
-  try {
-    url = await mine.url
-  } catch (err) {
-    return fail(explain(err))
-  } finally {
-    clearTimeout(patience)
-  }
-  if (!current()) return
-  status = 'Checking that phones can open your address…'
-  for (const end = Date.now() + 20000; ; await pause(1000)) {
-    if (!current()) return
-    const result = await visit(url, proof)
-    if (!current()) return
-    if (result === 'works') break
-    if (result === 'limit') return fail(LIMIT)
-    if (Date.now() > end)
-      return fail(
-        'ngrok connected, but your address did not open. Wait a minute, then press Start movie night.',
-      )
-  }
-  reset('moved', true)
-  remote = url
-  status = ''
-}
 consoleApp.use((req, res, next) => {
-  if (req.headers.host !== desk.slice(7) || (req.method !== 'GET' && req.headers.origin !== desk))
+  // Another website open on this PC may not read or press anything here. The room page on this
+  // PC is allowed one thing, the movie, and needs its secret address for that.
+  const site = req.headers['sec-fetch-site']
+  const foreign =
+    !!site &&
+    !['same-origin', 'none'].includes(String(site)) &&
+    !req.path.startsWith('/film/') &&
+    req.path !== '/'
+  if (
+    req.headers.host !== desk.slice(7) ||
+    foreign ||
+    (!['GET', 'HEAD'].includes(req.method) && req.headers.origin !== desk)
+  )
     return res.sendStatus(403)
   next()
 })
 consoleApp.get('/health', (_, res) => res.json({ app: 'usflix' }))
-consoleApp.get('/', (_, res) => res.sendFile('desk.html', { root: 'server' }))
-consoleApp.get('/desk.js', (_, res) => res.sendFile('desk.js', { root: 'server' }))
-consoleApp.get('/art', (_, res) => res.sendFile('UsFlix-Player.png', { root: 'design' }))
-const invitation = (r: Role) =>
-  access[r].session ? 'joined' : Date.now() < access[r].expires ? 'open' : 'expired'
+consoleApp.get('/film/:token', (req, res) => {
+  if (!film || req.params.token !== film.token) return res.sendStatus(404)
+  return film.serve(req, res)
+})
+const qr = (link: string) => (link ? QRCode.toDataURL(link, { margin: 2, width: 264 }) : '')
 consoleApp.get('/room', async (_, res: Response) => {
   await gifs.scan()
   // Everything below is read in one go. A pause in between could pair a new address
-  // with links that were just cancelled.
-  const base = remote || local
-  const link = (r: Role) =>
-    access[r].invite && Date.now() < access[r].expires ? base + '/#' + access[r].invite : ''
-  const host = link('host')
-  const view = {
-    remote,
-    host,
-    guest: link('guest'),
-    status,
-    running: !!address,
-    key: !!ngrokKey,
-    invites: { host: invitation('host'), guest: invitation('guest') },
-    seats: room.state.seats,
-    details: room.state.details,
+  // with a link that was just replaced.
+  const now = Date.now(),
+    base = online.remote || local,
+    pairing = access.pairing('phone', now),
+    { state } = room
+  const link = base + '/#' + access.invite.token,
+    phone = pairing ? base + '/#' + HOST_LINK + pairing.token : ''
+  const view: DeskView = {
+    ...{
+      version,
+      remote: online.remote,
+      running: online.running,
+      status: online.status,
+    },
+    ...{ key: !!ngrokKey, picker: canPick(), hostName, now },
+    invite: { link, qr: '', expires: access.invite.expires },
+    ...{
+      pin: access.pin,
+      locked: access.locked,
+      approval: access.approval,
+      guarded: access.guarded,
+    },
+    waiting: access
+      .list()
+      .filter((m) => m.status === 'waiting')
+      .map(({ id, name }) => ({ id, name })),
+    phone: pairing ? { link: phone, qr: '', expires: pairing.expires } : null,
+    film: film
+      ? {
+          ...{
+            version: film.version,
+            bytes: film.bytes,
+            sample: film.sample,
+            duration: film.duration,
+          },
+          ...{
+            title: shownTitle,
+            source: 'pc',
+            suggested: film.suggested,
+            status: filmStatus,
+          },
+          ...{
+            video: film.video,
+            audio: film.audio,
+            width: film.width,
+            height: film.height,
+          },
+          ...{ problem: film.problem, url: '/film/' + film.token },
+        }
+      : null,
+    ...{
+      people: state.people,
+      clock: { ...state.clock },
+      reason: state.reason,
+      resume: state.resume,
+    },
+    settings: { ...state.settings },
+    share: {
+      ...{ available: hasHelper(), on: share.on, problem: share.problem },
+      ...{ limit: share.limit, atOnce: share.atOnce },
+      copies: share.copies((id) => room.find(id)?.name),
+    },
+    call: call.people,
+    places: history.places(),
     gifs: { ready: gifs.ids.length, skipped: gifs.skipped.slice(0, 5) },
   }
-  const qr = host && remote ? await QRCode.toDataURL(host, { margin: 2, width: 232 }) : ''
-  res.json({ ...view, qr })
-})
-consoleApp.post('/details', express.json({ limit: 4096 }), (req, res) => {
-  const { title, download } = req.body ?? {}
-  if (
-    typeof title !== 'string' ||
-    title.length > 100 ||
-    typeof download !== 'string' ||
-    download.length > 2048
-  )
-    return res.sendStatus(400)
-  let safe = ''
-  if (download.trim()) {
-    try {
-      const url = new URL(download.trim())
-      if (url.protocol !== 'https:' || url.username || url.password) return res.sendStatus(400)
-      safe = url.href
-    } catch {
-      return res.sendStatus(400)
-    }
+  // Drawn only for links that a phone can open.
+  if (online.remote) {
+    view.invite.qr = await qr(link)
+    if (view.phone) view.phone.qr = await qr(phone)
   }
-  room.state.details = { title: title.trim(), download: safe }
+  res.json(view)
+})
+const json = express.json({ limit: 4096 })
+const problem = (res: Response, error: string, code = 400) => res.status(code).json({ error })
+async function openFilm(res: Response, path: string) {
+  try {
+    useFilm(await Film.open(path))
+    res.json({ picked: true })
+  } catch (err: any) {
+    problem(res, String(err?.code ?? 'failed'))
+  }
+}
+consoleApp.post('/film/pick', async (_, res) => {
+  try {
+    const picked = await pickMovie()
+    if (!picked) return res.json({ picked: false })
+    await openFilm(res, picked.path)
+  } catch (err: any) {
+    problem(res, String(err?.code ?? 'failed'), err?.code === 'busy' ? 409 : 501)
+  }
+})
+consoleApp.post('/film/path', express.json({ limit: 70000 }), async (req, res) => {
+  const path = typeof req.body?.path === 'string' ? req.body.path.trim().replace(/^"(.*)"$/, '$1') : ''
+  if (!path) return problem(res, 'missing')
+  await openFilm(res, path)
+})
+consoleApp.post('/film/title', json, (req, res) => {
+  const { title } = req.body ?? {}
+  if (typeof title !== 'string' || title.length > 100) return problem(res, 'invalid')
+  shownTitle = title.trim()
+  if (room.state.film) room.state.film.title = shownTitle
   publish()
   res.sendStatus(204)
 })
-consoleApp.post('/key', express.json({ limit: 512 }), (req, res) => {
+consoleApp.post('/film/measure', json, (req, res) => {
+  const { version, duration } = req.body ?? {}
+  if (!film || film.version !== version) return problem(res, 'stale', 409)
+  if (!Number.isFinite(duration) || duration <= 0 || duration > 86400) return problem(res, 'invalid')
+  // What the file itself says is more reliable than the preview.
+  if (!film.duration) {
+    film.duration = duration
+    room.setFilm(describe(film))
+    tellSource()
+    publish()
+  }
+  res.sendStatus(204)
+})
+consoleApp.post('/film/remove', (_, res) => {
+  useFilm()
+  res.sendStatus(204)
+})
+consoleApp.post('/name', json, (req, res) => {
+  const name = cleanName(req.body?.name)
+  if (!name) return problem(res, 'invalid')
+  hostName = name
+  history.rename(name)
+  for (const m of access.list()) {
+    if (!isHost(m)) continue
+    m.name = name
+    const p = room.find(m.id)
+    if (p) p.name = name
+  }
+  publish()
+  res.sendStatus(204)
+})
+consoleApp.post('/settings', json, (req, res) => {
+  const { control, approval, locked, call: calls } = req.body ?? {}
+  if (
+    (control !== undefined && control !== 'everyone' && control !== 'host') ||
+    [approval, locked, calls].some((v) => v !== undefined && typeof v !== 'boolean')
+  )
+    return problem(res, 'invalid')
+  if (control) room.state.settings.control = control
+  if (approval !== undefined) access.approval = approval
+  if (locked !== undefined) access.locked = locked
+  if (calls !== undefined) room.state.settings.call = calls
+  if (calls === false) call.end()
+  publish()
+  res.sendStatus(204)
+})
+consoleApp.post('/share', json, (req, res) => {
+  const { on, limit = share.limit, atOnce = share.atOnce } = req.body ?? {}
+  if (
+    (on !== undefined && typeof on !== 'boolean') ||
+    !speedLimits.includes(limit) ||
+    !Number.isInteger(atOnce) ||
+    atOnce < 1 ||
+    atOnce > MOST_AT_ONCE
+  )
+    return problem(res, 'invalid')
+  if (on && (!film || !room.state.film || !hasHelper())) return problem(res, 'unready', 409)
+  share.tune(limit, atOnce)
+  if (on) share.start(film!)
+  else if (on === false) stopSharing()
+  room.state.settings.share = share.on
+  publish()
+  res.sendStatus(204)
+})
+consoleApp.post('/invite', (_, res) => {
+  access.renewInvite()
+  res.sendStatus(204)
+})
+consoleApp.post('/pin', (_, res) => {
+  access.renewPin()
+  res.sendStatus(204)
+})
+consoleApp.post('/people/:id/:what', (req, res) => {
+  const member = access.byId(String(req.params.id)),
+    { what } = req.params
+  if (!member || member.status === 'refused') return problem(res, 'gone', 409)
+  if (what === 'admit') {
+    if (member.status === 'waiting') {
+      if (!hasRoom()) return problem(res, 'full', 409)
+      admit(member)
+    }
+  } else if (what === 'refuse' && member.status === 'waiting') access.refuse(member)
+  else if (what === 'remove' && member.status === 'in') {
+    dismiss(member, isHost(member) ? 'replaced' : 'removed')
+    publish()
+  } else return problem(res, 'invalid')
+  res.sendStatus(204)
+})
+consoleApp.post('/pc', json, (req, res) => {
+  res.json({
+    link: local + '/#' + HOST_LINK + access.pair('pc', req.body?.remote === true),
+  })
+})
+consoleApp.post('/phone', (_, res) => {
+  access.pair('phone')
+  res.sendStatus(204)
+})
+consoleApp.post('/command', json, (req, res) => {
+  res.json(act(null, { ...req.body, film: room.state.film?.version }))
+})
+consoleApp.post('/places/clear', (_, res) => {
+  if (room.state.clock.started) return problem(res, 'playing', 409)
+  history.clear()
+  publish()
+  res.sendStatus(204)
+})
+consoleApp.post('/places/:id/remove', (req, res) => {
+  history.remove(String(req.params.id))
+  publish()
+  res.sendStatus(204)
+})
+consoleApp.post('/key', json, (req, res) => {
   // The ngrok website shows the key inside a command, so accept a copy of either.
   const text =
     typeof req.body?.key === 'string'
       ? req.body.key.trim().replace(/^ngrok config add-authtoken\s+/, '')
       : null
-  if (text === null || (text && !looksLikeKey(text))) return res.sendStatus(400)
-  if (address) return res.sendStatus(409)
+  if (text === null || (text && !looksLikeKey(text))) return problem(res, 'invalid')
+  if (online.running) return problem(res, 'running', 409)
   saveKey(text)
   ngrokKey = text
   // An old complaint about the key no longer applies.
-  status = ''
+  online.status = ''
   res.sendStatus(204)
 })
 consoleApp.post('/action/:cmd', (req, res) => {
   const action = req.params.cmd
   if (action === 'connect') {
-    if (!ngrokKey) return res.sendStatus(409)
-    if (!address) void connect()
-  } else if (action === 'clear') {
-    if (room.state.clock.started) return res.sendStatus(409)
-    history.clear()
-    publish()
+    if (!ngrokKey) return problem(res, 'key', 409)
+    void online.connect(ngrokKey)
   } else if (action === 'end') endRoom()
   else if (action === 'quit') {
     endRoom()
     setTimeout(() => process.exit(0), 400)
-  } else if (action === 'guest' || action === 'host') {
-    // Nobody has joined with this link, so there is nothing to clear.
-    if (!access[action].session) {
-      access[action] = ticket()
-      return res.sendStatus(204)
-    }
-    room.hold('Waiting for someone to join with the new link.')
-    history.save(room.state)
-    invalidate(action, 'replaced')
-    clips.clear()
-    chat.clear()
-    io.emit('notes', [])
-    io.emit('messages', chat.log)
-    if (action === 'guest') surprises.newGuest()
-    io.emit('gifts', surprises.released)
-    publish()
-  } else return res.sendStatus(400)
+  } else return problem(res, 'invalid')
   res.sendStatus(204)
 })
+consoleApp.use(express.static('dist/desk'))
 // Without these, Express answers with a stack trace that names folders on this PC.
 for (const site of [app, consoleApp])
   site.use((err: any, _req: express.Request, res: Response, _next: express.NextFunction) => {
@@ -595,9 +984,7 @@ for (const site of [app, consoleApp])
     res.sendStatus(code >= 400 && code < 500 ? code : 500)
   })
 console.log('UsFlix is running. Dashboard   ' + desk)
-console.log(
-  'Keep this window open during the movie. Press End movie night on the dashboard when finished.',
-)
+console.log('Keep this window open during the movie. End the room on the dashboard when finished.')
 if (process.argv.includes('--open')) openBrowser(desk)
 // The public address lives inside this process, so it closes with it, even after a crash.
 process.on('exit', () => {

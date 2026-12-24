@@ -1,4 +1,4 @@
-// Package wire defines the messages on the movie data channel. lab/shared/wire.ts is its twin.
+// Package wire defines the messages on the movie data channel. shared/wire.ts is its twin.
 package wire
 
 import (

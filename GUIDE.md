@@ -1,43 +1,48 @@
 # UsFlix · Easy guide
 
-Watch the same movie together on two phones. Each phone plays its own copy, and your PC keeps them in sync.
+Watch the same movie together, on phones and PCs. Everyone plays their own copy or downloads it from you, and your PC keeps all of them in sync. A room holds eight people, including you.
 
-**You need:** this Windows PC, your Android phone with Chrome, your partner's iPhone with Safari, and the same movie file on both phones.
+**You need:** this Windows PC, a browser for each friend, and a movie file on this PC.
 
 ## The day before
 
 1. **Pick the movie file.** Use an MP4 with H.264 video and AAC sound. Others may have no sound or picture on a phone.
-2. **Upload it to Google Drive.** Set sharing to **Anyone with the link** and copy the link. Turn sharing off after your partner has the movie.
-3. **Send the link to your partner.** You both download that same file, on Wi-Fi. Do not send it as a WhatsApp video, because that changes the file.
-4. **Check it finished.** On the iPhone, the movie should open from the **Files** app.
+2. **Decide how your friends get it.**
+   - **From UsFlix:** they download it in the room and can watch while it arrives. This works best on the same Wi-Fi, and does not work between all networks.
+   - **Before the evening:** send everyone the same file, for example with a Google Drive link. Do not send it as a WhatsApp video, because that changes the file. On an iPhone, the movie should open from the **Files** app.
 
 > First time? Do this whole guide once with a one-minute clip.
 
 ## Set up once
 
-1. Create a free account at [ngrok.com](https://ngrok.com). It gives your room an address both phones can open.
+1. Create a free account at [ngrok.com](https://ngrok.com). It gives your room an address your friends can open.
 2. Double-click **Start UsFlix.cmd**. The dashboard opens in your browser.
-3. Under **Set up once**, open the ngrok page, copy your key, paste it in and save.
+3. Under **Invite people**, open the ngrok key page, copy your key, paste it in and click **Save key**.
 
 Keep the key private, like a password. You will not need it again.
 
 ## Movie night
 
-### On the PC
+### You, on the PC
 
 1. Double-click **Start UsFlix.cmd**. Keep that window open and the PC awake.
-2. Click **Start movie night** and wait for the QR code.
-3. Scan the QR code with your Android phone and open it in Chrome.
-4. Click **Copy partner’s link** and send it. **It works for one hour**, so send it when you are both ready.
+2. Click **Choose a movie** and pick the file. Play a little of the preview to check picture and sound.
+3. Click **Open the room**. A link, a QR code and a four-digit PIN appear.
+4. Click **Copy invitation** and send it to your friends. It works for everyone, for 12 hours.
+5. Turn on **Let guests download this movie** if they do not have the file yet.
+6. Choose where you will watch:
+   - **Watch on this PC** opens the movie in a new tab.
+   - **Connect my phone** shows a code for your own phone. Never send that code to a friend.
+   - Or neither. The dashboard can always start, pause and skip.
 
-### On both phones
+### Your friends
 
-1. Open the link. On the iPhone, use Safari. If a page from ngrok appears first, tap **Visit Site**.
-2. Tap **Join room**.
-3. Tap **Choose local file** and pick the movie. On the iPhone, choose it from **Files**, not Photos.
+1. Open the link. On an iPhone, use Safari. If a page from ngrok appears first, tap **Visit Site**.
+2. Type a name and the PIN, then tap **Join room**.
+3. Tap **Download & watch**, or **Choose local file** if you already have the movie. On an iPhone, choose it from **Files**, not Photos.
 4. Tap **Check picture & sound**. If you can see and hear it, tap **I’m ready**.
 
-When both phones are ready, tap **Start together** on your phone. If you stopped partway last time, tap **Continue together**.
+When people are ready, start the movie from the dashboard or from your own device. You can start without someone who is slow. They join in at the right moment later.
 
 ## During the movie
 
@@ -45,49 +50,46 @@ When both phones are ready, tap **Start together** on your phone. If you stopped
 | --- | --- |
 | Full screen | Tap **Cinema view**, or turn the phone sideways |
 | Show the buttons | Tap the movie once |
-| Play, pause or skip | Either of you can. It changes both phones |
+| Play, pause or skip | It changes the movie for everyone |
 | Send a heart | Double-tap the movie |
+| Subtitles, speed, double-tap skipping | Open **Options** |
 | Chat, emoji, GIFs | Tap the speech bubble |
 | Send a voice message | Hold the microphone, speak, then let go. Slide away to cancel |
-| Hear a voice message | Tap it over the movie or in the chat. The movie pauses for both of you, then continues |
-| Send a photo | In chat, tap the picture icon, choose a photo, then send. Choosing one can pause the movie |
-| See a photo full size | Tap it. Close it with the X, or pull it down |
-| Look back at everything | Open the chat. Texts, voice messages and photos stay there until movie night ends |
-| Take a break | Tap **Break** in cinema view |
+| Hear a voice message | Tap it. With two people the movie waits. In a bigger group only your own sound is muted |
+| Send a photo | In chat, tap the picture icon, choose a photo, then send |
+| Talk to each other | Tap **Call**, then **Unmute** or **Start camera**. Headphones avoid an echo |
+| Take a break | Tap **Break** |
 | Stop accidental taps | Tap the lock in cinema view |
-| Hide pop-ups on your phone | Tap the bell in chat |
+| Come back after a phone call | Tap **Rejoin the movie** |
 
-**Secret surprises, only on your phone:** tap **Surprises**. Choose hearts, a letter or a photo, then **Right away** or **At a movie time**. Your partner sees nothing until it arrives. Add photos before the movie starts.
+**Secret surprises, only on your own phone or PC view:** tap **Surprises**. Choose hearts, a letter or a photo, who it is for, then **Right away** or **At a movie time**. Nobody sees anything until it arrives, and only that person gets it.
+
+## You decide who is in the room
+
+On the dashboard you can remove a person, lock the room, let each person in yourself, allow only yourself to pause and skip, or turn calls off. **New link** stops the old link and PIN. People already inside stay.
 
 ## When you finish
 
-Click **End movie night** on the PC dashboard. It saves your place and clears the chat and links. The movie stays on both phones.
+Click **End the room** on the dashboard. It saves your place and clears the chat and links. The movie files stay where they are. **Quit** also closes UsFlix.
 
-Next time, start again from **Movie night**. Your partner needs the new link each time.
+Next time, choose the same file again and UsFlix offers to continue where you stopped. Every movie night has a new link and PIN.
 
 ## If something goes wrong
 
 | You see | Do this |
 | --- | --- |
-| **This link is used or expired** | On the PC, open **More options** and make a new link for that phone |
+| **This invitation no longer works** | Send the newest invitation from the dashboard |
+| **That PIN is not right** | Check the PIN on the dashboard. After several wrong tries that phone has to wait |
+| **This PIN stopped working** on the dashboard | Somebody guessed too often. Click **Make a new PIN** and send it to your friends |
+| **This room is full** | Eight people are inside. Somebody has to leave |
+| **Open the invitation again** | The ngrok page lost part of the link. Tap the link once more |
 | **This site can’t be reached** | Check that UsFlix is open and the PC is awake and online |
 | **ngrok did not accept your key** | Copy the key again from the ngrok page and save it on the dashboard |
-| **Your ngrok address is already in use** | UsFlix is open somewhere else. Close it, wait a minute, then click **Start movie night** |
-| **Your free ngrok allowance is used up** | It starts again on the first day of next month |
-| **Different files** | The two copies are not the same. Both download again from the same Drive link |
-| **No sound is playing** or **No picture is showing** | That phone cannot play the file. Use an H.264 MP4 with AAC sound on both phones |
-| **Could not play this file** | Check that the download finished, then try again |
-| **Reconnecting** | Wait a moment. If it does not return, check the internet on the phone and the PC |
-| **This room has ended** | Click **Start movie night** on the PC again and use the new links |
-| **Playback paused** | Tap **Check picture & sound**, then **I’m ready**, then play |
-
-## Message for your partner
-
-Copy this and send it with the link:
-
-> 1. Open this link in Safari. If you see a page from ngrok, tap **Visit Site**. Then tap **Join room**.
-> 2. Tap **Choose local file** and pick the movie from **Files → Downloads**.
-> 3. Tap **Check picture & sound**. If it works, tap **I’m ready**.
-> 4. I'll start the movie. Tap **Cinema view** and turn your phone sideways. ❤️
+| **Your ngrok address is already in use** | UsFlix is open somewhere else. Close it, wait a minute, then click **Open the room** |
+| **This is a different file** | That copy is not the same as yours. Send your file again |
+| **This device cannot reach the host’s PC directly** | Use the same Wi-Fi as the PC, or send that person the file another way |
+| **There is not enough free space** | Free some space on that device, then try again |
+| **No sound is playing** or **No picture is showing** | That device cannot play the file. Use an H.264 MP4 with AAC sound for everyone |
+| **Reconnecting** | Wait a moment. The movie goes on for the others |
 
 More detail is in the [README](README.md).

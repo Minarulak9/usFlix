@@ -8,7 +8,7 @@ import {
   type Picture,
   type Reaction,
   type Receipt,
-  type Role,
+  type Author,
 } from '../shared/room.js'
 
 export type Content = { text?: string; gif?: string; photo?: Picture }
@@ -25,13 +25,13 @@ export class Conversation {
   private wait?: number
   constructor(
     private socket: Socket,
-    private role: Role,
+    private me: Author,
     private changed: (entries: Entry[]) => void,
     private live: (message: Message) => void,
     react: (reaction: Reaction) => void,
   ) {
     socket.on('messages', (log: Log) => {
-      // A new epoch means the room or the partner changed. Unsent words were not for them.
+      // A new epoch means the room changed. Unsent words were not for them.
       if (this.epoch && this.epoch !== log.epoch) this.outbox = []
       this.epoch = log.epoch
       this.log = log.items
@@ -68,8 +68,8 @@ export class Conversation {
     if (this.outbox.length >= 20) return false
     const id = crypto.randomUUID()
     const entry: Entry = {
-      id: this.role + '-' + id,
-      role: this.role,
+      id: this.me.id + '-' + id,
+      by: this.me,
       time: Date.now(),
       text: content.text ?? '',
       gif: content.gif,

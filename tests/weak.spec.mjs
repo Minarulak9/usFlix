@@ -1,49 +1,42 @@
 import { test, expect } from '@playwright/test'
-import { spawn } from 'node:child_process'
-import { once } from 'node:events'
-import { readFile } from 'node:fs/promises'
-import { join, press } from './helpers.mjs'
+import {
+  at,
+  desk,
+  differentCopy,
+  fresh,
+  gap,
+  getReady,
+  joinAs,
+  joinHost,
+  offer,
+  paused,
+  press,
+  row,
+  start,
+  through,
+} from './helpers.mjs'
 import { slowLink } from './network.mjs'
+import { serve } from './server.mjs'
 
-const desk = 'http://127.0.0.1:4350'
+const pc = desk(4350)
 const movie = process.env.USFLIX_MOVIE
 const shots = process.env.USFLIX_SHOTS
-let server, home, away
+const cleanup = []
+let home, away
 test.beforeAll(async () => {
-  server = spawn(process.execPath, ['dist/server/main.js'], {
-    env: {
-      ...process.env,
-      DESK_PORT: '4350',
-      ROOM_PORT: '4351',
-      USFLIX_DB: ':memory:',
-      USFLIX_SURPRISES: 'data/test-surprises',
-      USFLIX_GIFS: 'data/test-gifs',
-    },
-    windowsHide: true,
-  })
-  await Promise.race([
-    once(server.stdout, 'data'),
-    once(server, 'exit').then(() => Promise.reject(Error('Server stopped'))),
-  ])
+  await serve({ after: (done) => cleanup.push(done) }, 4350)
   home = await slowLink(4352, 4351, { delay: 15, jitter: 20 })
   away = await slowLink(4353, 4351, { delay: 200, jitter: 150 })
 })
 test.afterAll(async () => {
   home?.close()
   away?.close()
-  server.kill()
+  for (const done of cleanup.reverse()) await done()
 })
-const at = (p) => p.locator('video').evaluate((v) => v.currentTime)
-const paused = (p) => p.locator('video').evaluate((v) => v.paused)
-const gap = async (a, b) => Math.abs((await at(a)) - (await at(b)))
-async function enable(p) {
-  await p.locator('input[type=file]').setInputFiles(movie)
-  await press(p, 'Check picture & sound')
-  await expect.poll(() => p.locator('video').evaluate((v) => v.currentTime > 0)).toBe(true)
-  await press(p, 'I’m ready')
-}
-// An earlier test in the same room may have left a saved position.
-const begin = (p) => p.getByRole('button', { name: /^(Start|Continue) together/ }).click()
+test.beforeEach(async () => {
+  test.skip(!movie, 'Set USFLIX_MOVIE to a 40+ second H.264 MP4 with audio.')
+  await fresh(pc)
+})
 // Taps without waiting for anything in between, as impatient thumbs do.
 const tap = (p, ...labels) =>
   p.evaluate(async (names) => {
@@ -55,14 +48,11 @@ const tap = (p, ...labels) =>
   }, labels)
 
 test('a slow phone keeps every skip and both settle after rapid commands', async ({ browser }) => {
-  test.skip(!movie, 'Set USFLIX_MOVIE to a 40+ second H.264 MP4 with audio.')
-  await fetch(desk + '/action/end', { method: 'POST', headers: { origin: desk } })
-  const room = await (await fetch(desk + '/room')).json()
-  const a = await join(browser, room.host.replace(':4351', ':4352')),
-    b = await join(browser, room.guest.replace(':4351', ':4353'))
-  await enable(a)
-  await enable(b)
-  await begin(a)
+  const a = await joinHost(browser, through(pc, 4352)),
+    b = await joinAs(browser, through(pc, 4353), 'Ana')
+  await getReady(a, movie)
+  await getReady(b, movie)
+  await start(a)
   await expect.poll(() => at(b), { timeout: 9000 }).toBeGreaterThan(0.3)
   await expect.poll(() => gap(a, b)).toBeLessThan(0.3)
   await press(a, 'Pause')
@@ -97,19 +87,23 @@ test('a slow phone keeps every skip and both settle after rapid commands', async
   expect([await paused(a), await paused(b)]).toEqual([false, false])
   expect((await at(b)) - before).toBeGreaterThan(1.7)
 
-  // A lost connection comes back by itself.
+  // A lost connection comes back by itself. A quick return does not stop anybody.
+  const { rev } = (await pc.room()).clock
+  home.drop()
+  await expect(a.getByText('Reconnecting', { exact: true }).first()).toBeVisible()
+  await expect(a.getByText('2 watching')).toBeVisible()
+  await b.waitForTimeout(3300)
+  expect((await pc.room()).clock.rev).toBe(rev)
+  expect([await paused(a), await paused(b)]).toEqual([false, false])
   away.drop()
-  await expect(b.getByText('Playing together').or(b.getByText('Both ready'))).toBeVisible({
-    timeout: 15000,
-  })
+  await expect(b.getByText('Reconnecting', { exact: true }).first()).toBeVisible()
+  await expect(b.getByText(/^2 (watching|here)$/)).toBeVisible({ timeout: 15000 })
   await expect.poll(() => gap(a, b), { timeout: 8000 }).toBeLessThan(0.3)
   expect([a.errors, b.errors]).toEqual([[], []])
   await Promise.all([a.context().close(), b.context().close()])
 })
 test('the sound check warns when this phone cannot play the sound or picture', async ({ browser }) => {
-  test.skip(!movie, 'Set USFLIX_MOVIE to a 40+ second H.264 MP4 with audio.')
-  await fetch(desk + '/action/end', { method: 'POST', headers: { origin: desk } })
-  const p = await join(browser, (await (await fetch(desk + '/room')).json()).host)
+  const p = await joinHost(browser, pc)
   const check = async (property) => {
     // Reports what Chrome reports for a file whose track it cannot decode.
     if (property)
@@ -119,9 +113,9 @@ test('the sound check warns when this phone cannot play the sound or picture', a
           get: () => 0,
         })
       }, property)
-    await p.locator('input[type=file]').setInputFiles(movie)
+    await offer(p, movie)
     await press(p, 'Check picture & sound')
-    await expect(p.getByText('Can you see and hear the preview?')).toBeVisible()
+    await expect(p.getByText('Can you see and hear the movie?')).toBeVisible()
   }
   await check('webkitAudioDecodedByteCount')
   await expect(p.getByText(/No sound is playing/)).toBeVisible()
@@ -137,9 +131,7 @@ test('the sound check warns when this phone cannot play the sound or picture', a
   await p.context().close()
 })
 test('every step shows one clear next action', async ({ browser }) => {
-  test.skip(!movie, 'Set USFLIX_MOVIE to a 40+ second H.264 MP4 with audio.')
-  await fetch(desk + '/action/end', { method: 'POST', headers: { origin: desk } })
-  const room = await (await fetch(desk + '/room')).json()
+  const { invite, pin } = await pc.room()
   const next = (p) => p.locator('.content button.main')
 
   // The part after # can get lost on the way to the app.
@@ -149,56 +141,64 @@ test('every step shows one clear next action', async ({ browser }) => {
   await expect(lost.getByText(/Could not reach the room/)).toBeVisible()
   await lost.unroute('**/api/me')
   await press(lost, 'Try again')
-  await expect(lost.getByText(/Tap the link from your partner’s message again/)).toBeVisible()
+  await expect(lost.getByText(/Open the invitation again/)).toBeVisible()
   await expect(next(lost)).toHaveCount(0)
-  await lost.goto('http://127.0.0.1:4351/#' + '0'.repeat(64))
-  await press(lost, 'Join room')
-  await expect(lost.getByText(/This link is used or expired/)).toBeVisible()
-  await expect(next(lost)).toHaveCount(0)
+  const enter = async (link, code) => {
+    await lost.goto(link)
+    await lost.getByLabel('Your name').fill('Lena')
+    await lost.getByLabel('Room PIN').fill(code)
+    await press(lost, 'Join room')
+  }
+  await enter('http://127.0.0.1:4351/#' + '0'.repeat(64), pin)
+  await expect(lost.getByRole('alert')).toHaveText(
+    'This invitation no longer works. Ask the host for the newest link.',
+  )
+  await enter(invite.link, pin === '0000' ? '1111' : '0000')
+  await expect(lost.getByRole('alert')).toHaveText('That PIN is not right. Check it with the host.')
+  // Only the PIN has to be typed again.
+  await expect(lost.getByLabel('Your name')).toHaveValue('Lena')
+  await expect(lost.getByLabel('Room PIN')).toHaveValue('')
+  expect((await pc.room()).people).toEqual([])
   await lost.close()
 
-  const a = await join(browser, room.host),
-    b = await join(browser, room.guest)
-  await enable(a)
+  const a = await joinHost(browser, pc),
+    b = await joinAs(browser, pc, 'Ana')
+  await getReady(a, movie)
+  await expect(next(a)).toHaveText('Waiting for Ana')
   await expect(next(a)).toBeDisabled()
-  await expect(a.getByText(/Your partner is choosing the movie file/)).toBeVisible()
-  await b.locator('input[type=file]').setInputFiles({
-    name: 'different.mp4',
-    mimeType: 'video/mp4',
-    buffer: Buffer.concat([await readFile(movie), Buffer.alloc(12)]),
-  })
-  for (const p of [a, b]) {
-    await expect(next(p)).toHaveText('Choose another file')
-    await expect(p.getByText('Not the same file')).toHaveCount(2)
-    await expect(p.getByText('Change file')).toHaveCount(0)
-  }
-  await b.locator('input[type=file]').setInputFiles({
-    name: 'broken.mp4',
-    mimeType: 'video/mp4',
-    buffer: Buffer.alloc(90000),
-  })
+  await expect(row(a, 'Ana')).toContainText('Choosing a file')
+  await offer(b, await differentCopy(movie, test.info().outputPath('different.mp4')))
+  await expect(next(b)).toHaveText('Choose another file')
+  await expect(
+    b.getByText('This is a different file. Ask the host for the same movie file.'),
+  ).toBeVisible()
+  await expect(b.getByText('Change file')).toHaveCount(0)
+  for (const p of [a, b]) await expect(row(p, 'Ana')).toContainText('Different file')
+  // Only the phone with the wrong file has something to do.
+  await expect(row(a, 'Host')).toContainText('Ready')
+  await expect(next(a)).toHaveText('Waiting for Ana')
+  await offer(b, { name: 'broken.mp4', mimeType: 'video/mp4', buffer: Buffer.alloc(90000) })
   await expect(b.getByText(/Could not play this file/)).toBeVisible()
   await expect(next(b)).toHaveText('Choose local file')
-  await enable(b)
-  await expect(next(b)).toHaveText('Waiting for your partner to start')
-  await begin(a)
+  await getReady(b, movie)
+  await expect(b.getByText('You are all set. The host starts the movie.')).toBeVisible()
+  await expect(next(b)).toHaveCount(0)
+  await start(a)
   await expect(next(b)).toHaveText('Cinema view')
 
   // Afterwards nothing on the page pretends the room still works.
-  await fetch(desk + '/action/end', { method: 'POST', headers: { origin: desk } })
-  await expect(a.getByText(/Movie night has ended.*scan the new QR code on the PC/)).toBeVisible()
-  await expect(b.getByText(/Movie night has ended.*ask your partner for a new link/)).toBeVisible()
-  for (const p of [a, b]) await expect(p.locator('.content button')).toHaveCount(0)
+  await pc.post('/action/end')
+  for (const p of [a, b]) {
+    await expect(p.getByText(/Movie night has ended/)).toBeVisible()
+    await expect(p.locator('.content button')).toHaveCount(0)
+  }
   expect([a.errors, b.errors]).toEqual([[], []])
   await Promise.all([a.context().close(), b.context().close()])
 })
 test('large text keeps every key action reachable', async ({ browser }) => {
-  test.skip(!movie, 'Set USFLIX_MOVIE to a 40+ second H.264 MP4 with audio.')
-  await fetch(desk + '/action/end', { method: 'POST', headers: { origin: desk } })
-  const room = await (await fetch(desk + '/room')).json()
   const size = { viewport: { width: 360, height: 640 } }
-  const a = await join(browser, room.host, size),
-    b = await join(browser, room.guest, size)
+  const a = await joinHost(browser, pc, size),
+    b = await joinAs(browser, pc, 'Ana', size)
   // Enlarges text the way a phone's text size setting does.
   const enlarge = () => {
     const visit = (rules) => {
@@ -240,10 +240,10 @@ test('large text keeps every key action reachable', async ({ browser }) => {
     problems.push(...found.map((f) => name + ': ' + f))
   }
   await inspect(a, 'lobby')
-  await enable(a)
-  await enable(b)
+  await getReady(a, movie)
+  await getReady(b, movie)
   await inspect(a, 'ready')
-  await begin(a)
+  await start(a)
   await expect.poll(() => at(b), { timeout: 9000 }).toBeGreaterThan(0.3)
   await press(a, 'Pause')
   await expect.poll(() => paused(b)).toBe(true)

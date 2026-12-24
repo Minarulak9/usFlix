@@ -4,12 +4,14 @@ import { chromium } from '@playwright/test'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { tmpdir } from 'node:os'
+import { desk, getReady, joinAs, joinHost, start, through } from './helpers.mjs'
 import { slowLink } from './network.mjs'
 
 const [movie, minutes = '20'] = process.argv.slice(2)
 if (!movie) throw Error('Give the path of an MP4 longer than the test.')
 const DESK = 4340,
   ROOM = 4341
+const pc = desk(DESK)
 const server = spawn(process.execPath, ['dist/server/main.js'], {
   env: {
     ...process.env,
@@ -29,30 +31,19 @@ const links = [
 ]
 const browser = await chromium.launch({ channel: 'chrome' })
 try {
-  const invites = await (await fetch('http://127.0.0.1:' + DESK + '/room')).json()
-  async function open(link, port, clockError) {
-    const context = await browser.newContext({
-      viewport: { width: 667, height: 375 },
-      isMobile: true,
-      hasTouch: true,
-    })
-    await context.addInitScript((ms) => {
-      const origin = performance.timeOrigin + ms
-      Object.defineProperty(performance, 'timeOrigin', { get: () => origin })
-    }, clockError)
-    const page = await context.newPage()
-    await page.goto(link.replace(':' + ROOM, ':' + port))
-    await page.getByText('Join room').click()
-    await page.locator('input[type=file]').setInputFiles(movie)
-    await page.getByText('Check picture & sound').click({ timeout: 20000 })
-    await page.waitForFunction(() => document.querySelector('video').currentTime > 0)
-    await page.getByText('I’m ready').click()
-    return page
-  }
-  const a = await open(invites.host, 4342, 0)
+  const options = (clockError) => ({
+    viewport: { width: 667, height: 375 },
+    prepare: (page) =>
+      page.addInitScript((ms) => {
+        const origin = performance.timeOrigin + ms
+        Object.defineProperty(performance, 'timeOrigin', { get: () => origin })
+      }, clockError),
+  })
+  const a = await joinHost(browser, through(pc, 4342), options(0))
   // Real phones never agree on the time of day.
-  const b = await open(invites.guest, 4343, 90000)
-  await a.getByText('Start together').click()
+  const b = await joinAs(browser, through(pc, 4343), 'Ana', options(90000))
+  for (const p of [a, b]) await getReady(p, movie)
+  await start(a)
   for (const p of [a, b])
     await p.waitForFunction(
       () => {

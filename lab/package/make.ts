@@ -12,7 +12,7 @@ const tools = process.env.USFLIX_TOOLS ?? join(homedir(), 'usflix-tools'),
 rmSync(app, { recursive: true, force: true })
 mkdirSync(join(app, 'node_modules/@ngrok'), { recursive: true })
 cpSync(join(tools, 'node/node.exe'), join(app, 'node.exe'))
-cpSync('data/lab/bin/usflix-helper.exe', join(app, 'usflix-helper.exe'))
+cpSync('dist/bin/usflix-helper.exe', join(app, 'usflix-helper.exe'))
 cpSync('lab/package/smoke.mjs', join(app, 'smoke.mjs'))
 for (const name of ['ngrok', 'ngrok-win32-x64-msvc'])
   cpSync('node_modules/@ngrok/' + name, join(app, 'node_modules/@ngrok', name), { recursive: true })

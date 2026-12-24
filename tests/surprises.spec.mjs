@@ -1,29 +1,19 @@
 import { test, expect } from '@playwright/test'
-import { join, press } from './helpers.mjs'
+import { at, desk, fresh, gap, getReady, joinAs, joinHost, press, start } from './helpers.mjs'
 
-const desk = 'http://127.0.0.1:4260'
+const pc = desk(4260)
 const movie = process.env.USFLIX_MOVIE
-const end = (request) => request.post(desk + '/action/end', { headers: { origin: desk } })
-test.beforeEach(({ request }) => end(request))
-test.afterEach(({ request }) => end(request))
+test.beforeEach(() => fresh(pc))
+test.afterEach(() => fresh(pc))
 const shot = async (p, n) => {
   if (process.env.USFLIX_SHOTS) await p.screenshot({ path: process.env.USFLIX_SHOTS + '/' + n + '.png' })
 }
-test('scheduled and instant surprises appear without disturbing the movie', async ({
-  browser,
-  request,
-}) => {
+test('scheduled and instant surprises appear without disturbing the movie', async ({ browser }) => {
   test.skip(!movie, 'Set USFLIX_MOVIE to a 40+ second H.264 MP4 with audio.')
-  const links = await (await request.get(desk + '/room')).json()
-  const a = await join(browser, links.host),
-    b = await join(browser, links.guest)
+  const a = await joinHost(browser, pc),
+    b = await joinAs(browser, pc, 'Ana')
   await expect(b.getByRole('button', { name: 'Surprises' })).toHaveCount(0)
-  for (const p of [a, b]) {
-    await p.locator('input[type=file]').setInputFiles(movie)
-    await p.getByText('Check picture & sound').click()
-    await expect.poll(() => p.locator('video').evaluate((v) => v.currentTime)).toBeGreaterThan(0)
-    await p.getByText('I’m ready').click()
-  }
+  for (const p of [a, b]) await getReady(p, movie)
 
   // Prepare a photo and a letter before the movie starts.
   const picture = await a.screenshot()
@@ -55,9 +45,8 @@ test('scheduled and instant surprises appear without disturbing the movie', asyn
   await shot(a, 'surprises')
   await press(a, 'Close surprises')
 
-  await a.getByText('Start together').click()
-  const pos = (p) => p.locator('video').evaluate((v) => v.currentTime)
-  for (const p of [a, b]) await expect.poll(() => pos(p), { timeout: 9000 }).toBeGreaterThan(0.3)
+  await start(a)
+  for (const p of [a, b]) await expect.poll(() => at(p), { timeout: 9000 }).toBeGreaterThan(0.3)
   for (const p of [a, b])
     await p.locator('video').evaluate((v) => {
       window.original = v
@@ -70,8 +59,7 @@ test('scheduled and instant surprises appear without disturbing the movie', asyn
       expect(await p.evaluate(() => window.interruptions)).toEqual([])
       expect(await p.evaluate(() => document.querySelector('video') === window.original)).toBe(true)
     }
-    const [x, y] = await Promise.all([pos(a), pos(b)])
-    expect(Math.abs(x - y)).toBeLessThan(0.4)
+    expect(await gap(a, b)).toBeLessThan(0.4)
   }
 
   // Send hearts from the editor while watching.
@@ -87,11 +75,11 @@ test('scheduled and instant surprises appear without disturbing the movie', asyn
   await press(b, 'Dismiss surprise')
   await expect(b.locator('.reveal')).toHaveCount(0)
   await expect(a.locator('.planRow', { hasText: 'You are my favorite' })).toContainText('Delivered')
-  expect(await pos(b)).toBeLessThan(12)
+  expect(await at(b)).toBeLessThan(12)
 
   // The photo arrives by itself at its movie time.
   await expect(b.locator('.giftCard.photo')).toBeVisible({ timeout: 16000 })
-  expect(await pos(b)).toBeGreaterThan(11.7)
+  expect(await at(b)).toBeGreaterThan(11.7)
   await expect.poll(() => b.locator('.openGift img').evaluate((i) => i.naturalWidth)).toBeGreaterThan(0)
   await shot(b, 'photo')
   await b.locator('.openGift').click()
@@ -102,15 +90,12 @@ test('scheduled and instant surprises appear without disturbing the movie', asyn
   await undisturbed()
 
   // A jump over the letter skips it, and the host can still send it.
-  await a
-    .getByRole('slider')
-    .first()
-    .evaluate((el) => {
-      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
-      set.call(el, 52)
-      el.dispatchEvent(new Event('input', { bubbles: true }))
-      el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
-    })
+  await a.getByLabel('Movie position').evaluate((el) => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+    set.call(el, 52)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+    el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
+  })
   const letter = a.locator('.planRow', { hasText: 'Dear you' })
   await expect(letter).toContainText('Skipped')
   await expect(b.locator('.reveal')).toHaveCount(0)

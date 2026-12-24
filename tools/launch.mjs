@@ -44,10 +44,12 @@ if (!running) {
     console.log('Installing what UsFlix needs. This happens once after an update.')
     run('npm ci --no-audit --no-fund', 'Could not install. Check the internet connection and retry.')
   }
-  const sources = ['client', 'server', 'shared', 'package.json', 'tsconfig.json']
+  const sources = ['client', 'desk', 'server', 'shared', 'package.json', 'tsconfig.json']
   if (Math.max(...sources.map(newest)) > modified('dist/site/index.html')) {
     console.log('Preparing the latest version.')
     run('npm run build', 'Could not prepare UsFlix. The error is shown above.')
+    // The Windows part is optional. Without it a movie is chosen by typing its path.
+    run('npm run helper', 'Could not prepare the Windows helper. The error is shown above.')
   }
 }
 await import('../dist/server/main.js')

@@ -13,12 +13,12 @@ import {
   ChatCircle,
   Smiley,
   Gift,
+  GearSix,
   SpeakerHigh,
   SpeakerSlash,
-  CheckCircle,
   X,
 } from '@phosphor-icons/react'
-import type { Role, Seat, Command, Emoji } from '../shared/room'
+import type { Command, Emoji } from '../shared/room'
 import { QuickEmoji } from './Reactions'
 import { HoldMic } from './Voice'
 
@@ -77,44 +77,6 @@ export function Sheet({
       </div>
       {children}
     </dialog>
-  )
-}
-export function SeatRow({
-  role,
-  seat,
-  you,
-  different,
-}: {
-  role: Role
-  seat?: Seat
-  you: boolean
-  different: boolean
-}) {
-  const ok = seat?.ready && seat.online && !different
-  const label = !seat?.online
-    ? seat?.file
-      ? 'Reconnecting'
-      : 'Waiting to join'
-    : seat.checking
-      ? 'Checking file'
-      : seat.reselect
-        ? 'Choose file again'
-        : different
-          ? 'Not the same file'
-          : ok
-            ? 'Ready'
-            : seat.file
-              ? 'Checking sound'
-              : 'Choosing a file'
-  return (
-    <div className="row person">
-      <div className={'avatar ' + role} aria-hidden="true" />
-      <b>{you ? 'You' : 'Partner'}</b>
-      <span className={ok ? 'ok' : ''}>
-        {ok && <CheckCircle weight="fill" />}
-        {label}
-      </span>
-    </div>
   )
 }
 // The phone's own slider can report its last value after the finger has lifted, which left the
@@ -224,7 +186,7 @@ export const canTurnScreen = () =>
   matchMedia('(pointer: coarse)').matches
 export function Controls({
   playing,
-  together,
+  can,
   online,
   elapsed,
   duration,
@@ -234,6 +196,9 @@ export function Controls({
   setLock,
   muted,
   mute,
+  volume,
+  setVolume,
+  options,
   command,
   skip,
   talking,
@@ -243,9 +208,11 @@ export function Controls({
   planAlert,
   react,
   reveal,
+  remote,
 }: {
   playing: boolean
-  together: boolean
+  // Whether this person may move the movie for everyone, right now.
+  can: boolean
   online: boolean
   elapsed: number
   duration: number
@@ -255,6 +222,10 @@ export function Controls({
   setLock: (v: boolean) => void
   muted: boolean
   mute: () => void
+  // Missing where the device keeps its volume to itself, or there is no sound here.
+  volume?: number
+  setVolume: (v: number) => void
+  options: () => void
   command: (name: Command['action'], pos?: number) => void
   skip: (seconds: number) => void
   talking: (on: boolean) => void
@@ -264,10 +235,12 @@ export function Controls({
   planAlert: boolean
   react: (e: Emoji) => void
   reveal: () => void
+  remote: boolean
 }) {
   // Where a finger or a fresh seek has put the bar, until the movie arrives there.
   const [aim, show] = useState<number>()
-  const [reacting, openReact] = useState(false)
+  const [reacting, openReact] = useState(false),
+    [left, showLeft] = useState(false)
   const at = aim ?? elapsed
   function seek(n: number) {
     command('seek', n)
@@ -291,30 +264,50 @@ export function Controls({
     <div className="controls" onPointerDown={reveal} onKeyDown={reveal}>
       <div className="progress row">
         <span>{time(at)}</span>
-        <Seek at={at} duration={duration} disabled={!together} show={show} seek={seek} />
-        <span>{time(duration)}</span>
+        <Seek at={at} duration={duration} disabled={!can} show={show} seek={seek} />
+        <button
+          className="left"
+          aria-label={left ? 'Show the length' : 'Show the time left'}
+          onClick={() => showLeft(!left)}
+        >
+          {left ? '−' + time(Math.max(0, duration - at)) : time(duration)}
+        </button>
       </div>
       <div className="row keys">
-        <button aria-label="Back 10 seconds" disabled={!together} onClick={() => skip(-10)}>
+        <button aria-label="Back 10 seconds" disabled={!can} onClick={() => skip(-10)}>
           <ArrowCounterClockwise />
           <em>10</em>
         </button>
         <button
           className="play"
           aria-label={playing ? 'Pause' : 'Play'}
-          disabled={!online || (!playing && !together)}
+          disabled={!online || !can}
           onClick={() => command(playing ? 'pause' : 'play')}
         >
           {playing ? <Pause weight="fill" /> : <Play weight="fill" />}
         </button>
-        <button aria-label="Forward 10 seconds" disabled={!together} onClick={() => skip(10)}>
+        <button aria-label="Forward 10 seconds" disabled={!can} onClick={() => skip(10)}>
           <ArrowClockwise />
           <em>10</em>
         </button>
         <span className="grow" />
-        <button aria-label={muted ? 'Unmute movie' : 'Mute movie'} onClick={mute}>
-          {muted ? <SpeakerSlash /> : <SpeakerHigh />}
-        </button>
+        {!remote && (
+          <button aria-label={muted ? 'Unmute movie' : 'Mute movie'} onClick={mute}>
+            {muted ? <SpeakerSlash /> : <SpeakerHigh />}
+          </button>
+        )}
+        {!remote && volume !== undefined && (
+          <input
+            className="volume"
+            type="range"
+            aria-label="Volume"
+            min={0}
+            max={1}
+            step={0.05}
+            value={muted ? 0 : volume}
+            onChange={(e) => setVolume(+e.target.value)}
+          />
+        )}
         <button
           className="toggleChat"
           aria-label={unreadChat ? 'Open chat, new message' : 'Open chat'}
@@ -347,21 +340,23 @@ export function Controls({
             <LockSimple />
           </button>
         )}
-        <button aria-label={full ? 'Exit cinema' : 'Enter cinema'} onClick={() => setFull(!full)}>
-          {full ? <ArrowsIn /> : <ArrowsOut />}
-        </button>
+        {!remote && (
+          <button aria-label={full ? 'Exit cinema' : 'Enter cinema'} onClick={() => setFull(!full)}>
+            {full ? <ArrowsIn /> : <ArrowsOut />}
+          </button>
+        )}
       </div>
       {full && reacting && <QuickEmoji react={react} disabled={!online} />}
       {full && (
-        <button
-          className="break"
-          aria-label="Take a break"
-          disabled={!online}
-          onClick={() => command('break')}
-        >
-          <Coffee />
-          Break
-        </button>
+        <div className="extras">
+          <button aria-label="Take a break" disabled={!can} onClick={() => command('break')}>
+            <Coffee />
+            Break
+          </button>
+          <button aria-label="Options" onClick={options}>
+            <GearSix />
+          </button>
+        </div>
       )}
     </div>
   )

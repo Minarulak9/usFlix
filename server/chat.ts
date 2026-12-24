@@ -6,7 +6,7 @@ import {
   type Log,
   type Message,
   type Picture,
-  type Role,
+  type Author,
 } from '../shared/room.js'
 import { jpegSize } from './surprises.js'
 
@@ -29,11 +29,11 @@ export class Chat {
   photo(id: string) {
     return this.photos.get(id)?.bytes
   }
-  add(role: Role, draft: unknown, now = Date.now()): { message: Message; fresh: boolean } | null {
+  add(by: Author, draft: unknown, now = Date.now()): { message: Message; fresh: boolean } | null {
     if (!draft || typeof draft !== 'object') return null
     const { id, text = '', gif, photo } = draft as Record<string, unknown>
     if (typeof id !== 'string' || !/^[\w-]{8,64}$/.test(id)) return null
-    const key = role + '-' + id
+    const key = by.id + '-' + id
     const known = this.seen.get(key)
     if (known) return { message: known, fresh: false }
     if (typeof text !== 'string' || text.length > TEXT_LIMIT) return null
@@ -44,7 +44,7 @@ export class Chat {
     if (!clean && !gif && !shared) return null
     const message: Message = {
       id: key,
-      role,
+      by,
       time: now,
       text: clean,
       ...(gif ? { gif } : {}),

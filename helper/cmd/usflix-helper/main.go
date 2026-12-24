@@ -2,6 +2,12 @@
 //
 // It is controlled only by the process that started it, with one JSON object per line on
 // standard input. It opens no control port, and it exits when that input closes.
+//
+// With an argument it does one small job for the desktop instead, and then ends:
+//
+//	usflix-helper pick [title]   choose a movie in the Windows file dialog
+//	usflix-helper seal           protect a secret from standard input for this Windows user
+//	usflix-helper unseal         open it again
 package main
 
 import (
@@ -11,6 +17,7 @@ import (
 	"os"
 	"sync"
 
+	"usflix/helper/internal/desktop"
 	"usflix/helper/internal/peer"
 )
 
@@ -36,6 +43,9 @@ type reply struct {
 }
 
 func main() {
+	if len(os.Args) > 1 {
+		os.Exit(desktop.Run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+	}
 	var mu sync.Mutex
 	out := json.NewEncoder(os.Stdout)
 	write := func(v any) {

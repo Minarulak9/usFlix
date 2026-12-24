@@ -1,6 +1,6 @@
 # UsFlix 2.0 implementation plan
 
-**Phase 1 in progress · [Results so far](lab/RESULTS.md) · Phones and separate networks still untested**
+**Phases 2 to 6 are built and tested on one PC · Real phones, a real ngrok room and the Windows app window are still open · [Phase 1 results](lab/RESULTS.md)**
 
 A Windows host picks one video, shares a private room link and a four-digit PIN, and starts a synchronized movie night with friends on PCs and phones. People who already have the file can use it immediately after checking it. If the host allows downloads, other viewers can start once enough of the movie is playable. Joining the movie never joins a call.
 
@@ -202,15 +202,17 @@ The first useful milestone is phase 4. A group can watch local files together ev
 
 **Primary areas.** [Room types](shared/room.ts), [server and admission](server/main.ts), [timeline](server/timeline.ts), [join screen](client/app.tsx), [access tests](tests/access.test.mjs).
 
-- [ ] Replace the fixed host and guest pair with a participant registry. Split participant identity, device role and permissions. Introduce a protocol version and require old clients to refresh when incompatible.
-- [ ] Generate a high-entropy invitation per room and a random four-digit PIN including leading zeros. Exchange the invitation and PIN on an explicit Join action. Remove invitation fragments from the address bar. Never log credentials or place the PIN in the shared URL.
-- [ ] Keep the guest invitation reusable until expiry, rotation, lock or room end. Propose one hour initially with easy renewal. Use a distinct, short-lived, single-use host pairing token confirmed on the PC.
-- [ ] Add rate limits per source and room, escalating delays, generic errors and recovery from temporary lockout. Test an initial limit of five failed attempts per source in five minutes and tune for shared household networks. Use [OWASP throttling guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#login-throttling).
-- [ ] Issue a unique revocable session per admitted device. Keep secure, HTTP-only, same-site cookies, host and origin checks, explicit socket authorization and bounded request sizes. Validate signaling targets and every privileged command.
-- [ ] Handle approval, capacity, duplicate tabs, name collisions, reconnect grace, lock, kick and room-scoped blocking. Removing a device revokes its existing credentials. A shared link can be forwarded, so offer link rotation and host approval to prevent re-entry under a new name.
-- [ ] Scope chat identity, progress, delivery acknowledgments and private surprise access to the new IDs. Maintain the two-person experience while group-specific features are completed.
+- [x] Replace the fixed host and guest pair with a participant registry. Split participant identity, device role and permissions. Introduce a protocol version and require old clients to refresh when incompatible.
+- [x] Generate a high-entropy invitation per room and a random four-digit PIN including leading zeros. Exchange the invitation and PIN on an explicit Join action. Remove invitation fragments from the address bar. Never log credentials or place the PIN in the shared URL.
+- [x] Keep the guest invitation reusable until expiry, rotation, lock or room end. Propose one hour initially with easy renewal. Use a distinct, short-lived, single-use host pairing token confirmed on the PC.
+- [x] Add rate limits per source and room, escalating delays, generic errors and recovery from temporary lockout. Test an initial limit of five failed attempts per source in five minutes and tune for shared household networks. Use [OWASP throttling guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#login-throttling).
+- [x] Issue a unique revocable session per admitted device. Keep secure, HTTP-only, same-site cookies, host and origin checks, explicit socket authorization and bounded request sizes. Validate signaling targets and every privileged command.
+- [x] Handle approval, capacity, duplicate tabs, name collisions, reconnect grace, lock, kick and room-scoped blocking. Removing a device revokes its existing credentials. A shared link can be forwarded, so offer link rotation and host approval to prevent re-entry under a new name.
+- [x] Scope chat identity, progress, delivery acknowledgments and private surprise access to the new IDs. Maintain the two-person experience while group-specific features are completed.
 
 **Acceptance.** Host plus two independent guests join through one guest link. An eighth tested device can join and the next sees a clear capacity message. Test simultaneous final-seat requests, preview bots, expired PINs or links, reconnects, revoked sessions and forged role claims. Guests cannot read host-only settings or drafts. No call permission requests occur.
+
+**Built, with these practical changes.** The invitation lasts 12 hours instead of one, because people get invited in the afternoon. A PIN is blocked after 50 wrong tries in one room. The host always keeps a place, so a full room is the host and seven guests. Covered by `tests/access.test.mjs` and `tests/group.spec.mjs`.
 
 ## Phase 3
 
@@ -218,17 +220,19 @@ The first useful milestone is phase 4. A group can watch local files together ev
 
 **Primary areas.** [Current dashboard](server/desk.html), [dashboard behavior](server/desk.js), [startup](server/startup.ts), [address management](server/address.ts), [history](server/history.ts), plus a new Tauri shell.
 
-- [ ] Build the local home view around Create Room, Join Room, Continue Watching, Settings and server status. Retain the visual style of the existing player. Share reusable React components between desktop and browser views.
-- [ ] Add **Settings → About & credits** on desktop and an accessible **About UsFlix** entry for browser guests. Display the creator, copyright, installed version, personal-use terms, commercial permission contact and third-party notices. Keep the credit accessible without an overlay on the movie. Make the installed terms readable offline.
-- [ ] Use a native single-file picker. Open the file read-only, inspect size, seekability, duration, tracks and sampled fingerprint, and preview picture and sound. Handle cancel, missing files and removable drives cleanly. Never copy or rewrite the whole movie to start a room.
-- [ ] Generate a versioned movie descriptor. Only the local service knows the file path. Present an editable display title so the host can keep the original filename private. Replacing the movie requires confirmation and invalidates old buffers, grants and readiness.
-- [ ] Provide a private local playback source with seek support. If using loopback byte-range requests, scope them to a single file and local authenticated session. Never register this route on the public listener.
-- [ ] Keep ngrok setup in the local shell. Store the authtoken under the Windows user with [DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata). Support change, forget and invalid-key recovery. Show connection progress and verify the endpoint before exposing links.
-- [ ] Replace the external movie URL field with sharing settings. Show invite, QR, PIN reveal, participant names, who is watching, who controls playback, transfer progress, bandwidth, pending approvals and room lock.
-- [ ] Separate Watch on this PC, Pair my phone and Host only. A paired phone can receive scoped playback and surprise controls. Keep token setup, local file browsing and machine settings exclusive to the PC. Require confirmation to hand off or revoke controls.
-- [ ] Explain the ngrok first-visit page and offer to reopen the original invitation if a fragment is lost. A guest can paste a complete invitation into the desktop Join Room flow without entering an ngrok key.
+- [x] Build the local home view around Create Room, Join Room, Continue Watching, Settings and server status. Retain the visual style of the existing player. Share reusable React components between desktop and browser views.
+- [ ] Add **Settings → About & credits** on desktop and an accessible **About UsFlix** entry for browser guests. Display the creator, copyright, installed version, personal-use terms, commercial permission contact and third-party notices. Keep the credit accessible without an overlay on the movie. Make the installed terms readable offline. **Open: contact address and full license texts.**
+- [x] Use a native single-file picker. Open the file read-only, inspect size, seekability, duration, tracks and sampled fingerprint, and preview picture and sound. Handle cancel, missing files and removable drives cleanly. Never copy or rewrite the whole movie to start a room.
+- [x] Generate a versioned movie descriptor. Only the local service knows the file path. Present an editable display title so the host can keep the original filename private. Replacing the movie requires confirmation and invalidates old buffers, grants and readiness.
+- [x] Provide a private local playback source with seek support. If using loopback byte-range requests, scope them to a single file and local authenticated session. Never register this route on the public listener.
+- [x] Keep ngrok setup in the local shell. Store the authtoken under the Windows user with [DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata). Support change, forget and invalid-key recovery. Show connection progress and verify the endpoint before exposing links.
+- [ ] Replace the external movie URL field with sharing settings. Show invite, QR, PIN reveal, participant names, who is watching, who controls playback, transfer progress, bandwidth, pending approvals and room lock. **Done except transfer progress and bandwidth, which arrive with phase 5.**
+- [x] Separate Watch on this PC, Pair my phone and Host only. A paired phone can receive scoped playback and surprise controls. Keep token setup, local file browsing and machine settings exclusive to the PC. Require confirmation to hand off or revoke controls.
+- [x] Explain the ngrok first-visit page and offer to reopen the original invitation if a fragment is lost. A guest can paste a complete invitation into the desktop Join Room flow without entering an ngrok key.
 
 **Acceptance.** Host on PC, host on phone and unattended tray hosting all work. A controller-only PC never blocks readiness. A guest cannot pair as host using the guest QR. Starting a second app instance opens the existing dashboard without resetting room state. Replacing the movie leaves the original file untouched.
+
+**Built as a page in the browser, not yet as a Windows app.** The Tauri shell and its tray need Rust and the Visual C++ build tools, several gigabytes, and nothing on the dashboard depends on them. They move to phase 9, where the installer needs them anyway. Until then, unattended hosting means leaving the UsFlix window open. The Windows file window and key protection run in the small Go helper.
 
 ## Phase 4
 
@@ -236,18 +240,22 @@ The first useful milestone is phase 4. A group can watch local files together ev
 
 **Primary areas.** [Player engine](client/player.ts), [cinema](client/Cinema.tsx), [screen controls](client/Screen.tsx), [timeline](server/timeline.ts), [history](server/history.ts) and [sync measurement](tests/sync-check.mjs).
 
-- [ ] Move duration, current movie and saved position to the room. Match each guest independently against the host's size, duration and five sampled regions. A sample match is a quick compatibility check. Full downloaded copies require full verification in phase 5.
-- [ ] Make the local, completed-download and partial-download sources use one playback interface. Each reports whether it can play at the target time, buffered seconds ahead, seek availability, sound confirmation and errors.
-- [ ] Keep picture and sound confirmation as a user gesture. Detect blocked autoplay and unsupported tracks. Offer Choose another file or a local retry. A wrong file on one phone cannot reset everyone else's clock.
-- [ ] Implement the lobby with per-device readiness and a host-selected starting group. Reserve the countdown for viewers actually watching. Starting without a slow guest must be intentional. A late joiner receives the latest revision and joins once locally ready.
-- [ ] Keep the PC authoritative. Validate command ID, session, role, movie version and last revision. Serialize play, pause, seek, break, resume and shared speed changes. Reject stale commands with a fresh snapshot. Coalesce rapid skips and preserve end-of-movie handling.
-- [ ] Estimate clock offset from low-latency samples. Retain the initial three-second countdown. Start with no correction below 100 ms, a temporary 3% rate adjustment for sustained 100–500 ms differences and a single seek for larger gaps. Apply corrections relative to the selected shared speed.
-- [ ] Distinguish user actions from buffering, hiding a tab, receiving a phone call and losing connectivity. A guest device event must not masquerade as an authorized group pause. Apply the host's buffering and disconnect settings separately.
-- [ ] Add ±10-second skips, volume, mute, elapsed and remaining time, keyboard shortcuts, mobile touch lock, landscape view, fullscreen, picture-in-picture when supported, manual resync, connectivity and participant statuses. Preserve double-tap hearts. Make double-tap seeking an alternative gesture setting.
-- [ ] Support local WebVTT subtitles first, then validated SRT import. Keep captions, track choice and volume local. Show alternate audio only where the device exposes it. Report unsupported controls clearly. Avoid injecting subtitle HTML.
-- [ ] Keep local progress by movie identity, update on pauses and periodically while playing, clear finished positions, offer Start over and Continue together, and provide Clear history. Never persist the source path by default.
+- [x] Move duration, current movie and saved position to the room. Match each guest independently against the host's size, duration and five sampled regions. A sample match is a quick compatibility check. Full downloaded copies require full verification in phase 5.
+- [ ] Make the local, completed-download and partial-download sources use one playback interface. Each reports whether it can play at the target time, buffered seconds ahead, seek availability, sound confirmation and errors. **Done for local files and the PC’s own movie. Downloads arrive with phase 5.**
+- [x] Keep picture and sound confirmation as a user gesture. Detect blocked autoplay and unsupported tracks. Offer Choose another file or a local retry. A wrong file on one phone cannot reset everyone else's clock.
+- [x] Implement the lobby with per-device readiness and a host-selected starting group. Reserve the countdown for viewers actually watching. Starting without a slow guest must be intentional. A late joiner receives the latest revision and joins once locally ready.
+- [x] Keep the PC authoritative. Validate command ID, session, role, movie version and last revision. Serialize play, pause, seek, break, resume and shared speed changes. Reject stale commands with a fresh snapshot. Coalesce rapid skips and preserve end-of-movie handling.
+- [x] Estimate clock offset from low-latency samples. Retain the initial three-second countdown. Start with no correction below 100 ms, a temporary 3% rate adjustment for sustained 100–500 ms differences and a single seek for larger gaps. Apply corrections relative to the selected shared speed.
+- [x] Distinguish user actions from buffering, hiding a tab, receiving a phone call and losing connectivity. A guest device event must not masquerade as an authorized group pause. Apply the host's buffering and disconnect settings separately.
+- [x] Add ±10-second skips, volume, mute, elapsed and remaining time, keyboard shortcuts, mobile touch lock, landscape view, fullscreen, picture-in-picture when supported, manual resync, connectivity and participant statuses. Preserve double-tap hearts. Make double-tap seeking an alternative gesture setting.
+- [x] Support local WebVTT subtitles first, then validated SRT import. Keep captions, track choice and volume local. Show alternate audio only where the device exposes it. Report unsupported controls clearly. Avoid injecting subtitle HTML.
+- [x] Keep local progress by movie identity, update on pauses and periodically while playing, clear finished positions, offer Start over and Continue together, and provide Clear history. Never persist the source path by default.
 
 **Acceptance.** Run two-, three-, four- and eight-viewer scenarios. Verify simultaneous commands, permission changes, late join, reconnect, reload, bad file, controller handoff, host-only operation, lock screen and room restart. For a stable 20-minute run, target a maximum gap between active viewers below 200 ms in at least 95% of steady-state samples. Report stalls, seeks, recovery gaps and exclusions separately. Verify visible timecodes on actual phones.
+
+**Built, with these practical changes.** Control is either for everyone or only for the host. A list of selected guests was left out as more setting than it is worth. A slow device is waited for 15 seconds and a lost one only in a room of two, without separate settings. A voice message pauses the movie only in a room of two. A choice of audio track is not shown, because Chrome does not offer one. The host's phone can be only a remote control.
+
+**Measured on one PC on December 24, 2026.** Groups of 2, 3, 4 and 8 for 15 seconds each: 100% under 200 ms, worst 27 ms, no stalls. A full 20-minute run was left for the final test. Repeat with `tests/group-sync.mjs`. Real phones and separate networks are not measured yet.
 
 ## Phase 5
 
@@ -293,6 +301,10 @@ Use the [MP4 segment specification](https://www.w3.org/TR/mse-byte-stream-format
 
 **5B acceptance.** With bandwidth above the media rate, start the synchronized movie before the full file is received. Prove it with verified byte counts, first-frame timing and audio. Repeat with an end-index MP4, a late join at 70%, a seek beyond the buffer, a rewind, an interruption, slow storage and a constrained connection. Confirm the final file still matches the original. If an otherwise playable device cannot use progressive playback, keep Download first. If the codec itself cannot play, show a compatibility error before wasting a full download.
 
+**Built, with these practical changes.** The sampled file fingerprint, the total size and the SHA-256 of every chunk identify a download. A grant is simply the current room membership, movie and permission, checked for every connection, so there is no separate token that could outlive them. Phones store the movie in browser storage. **Save a copy** writes an ordinary file. Free space is checked before the download and reported only when it is too small. The playback buffer fills as far as the arriving data allows, and a hint compares the measured speed with the movie instead of blocking the start. Playback keeps the streaming source to the end, so the last byte never interrupts it.
+
+**Tested on one PC on December 24, 2026.** Index at the start and end, long keyframe gaps, a jump beyond the buffer, many quick jumps, a reload at 40%, a queue, pause, withdrawal, an unsupported codec and no direct path. Saved files are byte-identical. Offsets above 4 GiB are covered in the helper only. Whole 2 to 10 GB transfers, a full disk and real networks remain for the final test.
+
 ## Phase 6
 
 ### Add optional live voice and video calls
@@ -310,16 +322,20 @@ Use the [MP4 segment specification](https://www.w3.org/TR/mse-byte-stream-format
 | Call drops, page reloads or user rejoins | Return to a disconnected state and offer an explicit Rejoin. Do not restore microphone or camera automatically. |
 | Host disables calls, participant is removed or room ends | Tear down affected tracks and connections immediately. Clear pending invitations. |
 
-- [ ] Use a separate call signaling namespace and dedicated media peer connections. Allow one optional group call per room. Reject media offers and subscriptions without current call membership.
-- [ ] Evaluate host-based selective forwarding with Pion. Each participating device sends its own media to the host, which forwards selected tracks to consenting participants without decoding every video. Hosting alone never activates the PC's own microphone or camera.
-- [ ] Start with voice, then add adaptive video targeting 360p thumbnails. Prioritize active speakers, reduce frame rate and resolution under load, and offer audio-only fallback. Measure before promising an eight-camera call.
+- [x] Use a separate call signaling namespace and dedicated media peer connections. Allow one optional group call per room. Reject media offers and subscriptions without current call membership.
+- [x] Evaluate host-based selective forwarding with Pion. Each participating device sends its own media to the host, which forwards selected tracks to consenting participants without decoding every video. Hosting alone never activates the PC's own microphone or camera.
+- [x] Start with voice, then add adaptive video targeting 360p thumbnails. Prioritize active speakers, reduce frame rate and resolution under load, and offer audio-only fallback. Measure before promising an eight-camera call.
 - [ ] Budget host upload explicitly. With four remote callers each sending 0.5 Mbps video and each subscribing to the other three, forwarding all streams requires about 6 Mbps outbound video on the PC before audio and overhead. Limit visible subscriptions on phones.
 - [ ] Add mute, deafen, push-to-talk, front/back camera switching, per-person volume where supported, draggable or minimized tiles, participant list and explicit Leave call. Keep capture indicators visible even when tiles are hidden.
 - [ ] Support echo cancellation and noise suppression when available. Lower local movie volume during speech if enabled, then restore the previous volume. Do not change shared playback speed or position for a call.
-- [ ] Coordinate voice-note recording with live microphone use. Require a separate action to record a note. Avoid sending a private recording into the call. Handle device unplug, Bluetooth changes, OS interruptions and late permission responses after leaving.
-- [ ] No server recording, saved call content or automatic capture. Use only secure browser contexts and explicit [media permission requests](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia).
+- [x] Coordinate voice-note recording with live microphone use. Require a separate action to record a note. Avoid sending a private recording into the call. Handle device unplug, Bluetooth changes, OS interruptions and late permission responses after leaving.
+- [x] No server recording, saved call content or automatic capture. Use only secure browser contexts and explicit [media permission requests](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia).
 
 **Acceptance.** Instrument capture requests, active tracks and media subscriptions. Start with permissions already granted and prove zero capture or call traffic on room entry, transfer start, invitation, decline and reload. Test two, four and eight room occupants with different call subsets. Verify voice-only, camera-only, permission denial, call teardown, phone interruptions and bandwidth contention. Measure call quality and movie drift together. Publish the tested simultaneous camera limit separately from room capacity.
+
+**Built, with these practical changes.** One **Join call** replaces Join voice and Join video, because both start with the microphone and camera off. Showing other cameras is a choice inside the call. Four cameras at a time are allowed. Under heavy loss the PC pauses the cameras for that person and keeps the voices. Hold to talk stays the voice message, and in a call people unmute instead, so one button never means two things. People who talk are marked but not given more bandwidth, because four small cameras need little. Tiles are not draggable. They hide with **Show other people’s cameras**.
+
+**Tested on one PC on December 24, 2026.** Three browsers with voice and camera during a movie, and four connections in the helper. No capture and no connection before joining, on an invitation, after declining or after a reload. Removal, ending the room, turning calls off and a refused microphone. Eight people, four cameras at once, echo, Bluetooth and phone interruptions are not tested yet.
 
 ## Phase 7
 

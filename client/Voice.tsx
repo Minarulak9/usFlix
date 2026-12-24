@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { ArrowClockwise, Pause, Play, Trash, X } from '@phosphor-icons/react'
 import type { Note } from '../shared/room'
+import { Avatar } from './people'
 import { time } from './Screen'
 
 const LIMIT_S = 30,
@@ -52,8 +53,11 @@ type Now = { id: string; playing: boolean; at: number; failed: boolean }
 let now: Now = { id: '', playing: false, at: 0, failed: false }
 let ticking = 0
 const watchers = new Set<() => void>()
-// The room pauses the movie while a voice message plays, then continues it.
+// The movie makes room for a voice message, then continues.
 export const movie = { hold() {}, release() {} }
+// The microphone that the call already uses. Phones can stop it when it is opened a second time.
+let inCall: MediaStreamTrack | undefined
+export const shareMicrophone = (track?: MediaStreamTrack) => (inCall = track)
 function set(part: Partial<Now>) {
   now = { ...now, ...part }
   watchers.forEach((w) => w())
@@ -102,7 +106,9 @@ export function VoiceNote({ note, mine }: { note: Note; mine: boolean }) {
   return (
     <button
       className={'voiceNote ' + (playing ? 'speaking' : '')}
-      aria-label={(playing ? 'Pause ' : 'Play ') + (mine ? 'your' : 'your partner’s') + ' voice message'}
+      aria-label={
+        (playing ? 'Pause ' : 'Play ') + (mine ? 'your' : note.by.name + '’s') + ' voice message'
+      }
       onClick={() => toggle(note.id)}
     >
       <span className="disc">{playing ? <Pause weight="fill" /> : <Play weight="fill" />}</span>
@@ -137,7 +143,7 @@ export function VoicePop({ note, heard, close }: { note: Note; heard: () => void
   }, [playing])
   return (
     <div className="voicePop" role="status" aria-label="New voice message">
-      <div className={'avatar ' + note.role} aria-hidden="true" />
+      <Avatar by={note.by} />
       <VoiceNote note={note} mine={false} />
       <button
         className="dismiss"
@@ -212,9 +218,14 @@ export function HoldMic({
     const asked = performance.now()
     let stream: MediaStream
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true },
-      })
+      if (inCall?.readyState === 'live') {
+        const copy = inCall.clone()
+        copy.enabled = true
+        stream = new MediaStream([copy])
+      } else
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { channelCount: 1, echoCancellation: true },
+        })
     } catch {
       return go('idle', 'Microphone unavailable. Allow it for this page in your browser settings.')
     }

@@ -69,6 +69,7 @@ type Host struct {
 	api    *webrtc.API
 	report func(Event)
 	limit  *rate.Limiter
+	group  *group
 
 	mu     sync.Mutex
 	movies map[string]*movie
@@ -105,6 +106,7 @@ func NewHost(report func(Event), options Options) (*Host, error) {
 		),
 		report: report,
 		limit:  rate.NewLimiter(rate.Inf, 4*wire.MaxMessage),
+		group:  &group{},
 		movies: map[string]*movie{},
 		peers:  map[string]*connection{},
 	}, nil
@@ -175,9 +177,10 @@ func (h *Host) Unshare(id string) error {
 	return m.source.Close()
 }
 
-// Answer accepts an offer whose candidates are already included.
-func (h *Host) Answer(ctx context.Context, id, kind, movieID, sdp string) (string, error) {
-	c := &connection{id: id, kind: kind, host: h, started: time.Now()}
+// Answer accepts an offer whose candidates are already included. A movie connection is about one
+// movie, a call connection about one person.
+func (h *Host) Answer(ctx context.Context, id, kind, about, sdp string) (string, error) {
+	c := &connection{id: id, kind: kind, about: about, host: h, started: time.Now()}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	h.mu.Lock()
 	switch {
@@ -191,7 +194,7 @@ func (h *Host) Answer(ctx context.Context, id, kind, movieID, sdp string) (strin
 		return "", ErrTaken
 	}
 	if kind == "movie" {
-		if c.movie = h.movies[movieID]; c.movie == nil {
+		if c.movie = h.movies[about]; c.movie == nil {
 			h.mu.Unlock()
 			c.cancel()
 			return "", ErrUnknown

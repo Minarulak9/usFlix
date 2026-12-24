@@ -10,7 +10,7 @@ import {
   Plus,
   Trash,
 } from '@phosphor-icons/react'
-import { giftLimits, kinds, type Kind, type Plan, type Surprise } from '../shared/room'
+import { giftLimits, kinds, type Kind, type Person, type Plan, type Surprise } from '../shared/room'
 import { giftNames, KindIcon, Reveal } from './Gifts'
 import { useVisibleArea } from './Chat'
 import { Photo } from './Photo'
@@ -32,7 +32,7 @@ const states: Record<Surprise['status'], string> = {
   draft: 'Saved',
   scheduled: '',
   skipped: 'Skipped, not sent',
-  waiting: 'Waiting for your partner',
+  waiting: 'Waiting for them',
   received: 'Delivered',
 }
 async function call(method: string, path: string, body?: unknown) {
@@ -49,16 +49,19 @@ async function call(method: string, path: string, body?: unknown) {
     return 'Could not save. Check your connection and try again.'
   }
 }
+type Guests = Pick<Person, 'id' | 'name'>[]
 type Edit = Omit<Plan, 'mode'> & { timed: boolean; status?: Surprise['status'] }
 
 function Editor({
   start,
+  guests,
   position,
   duration,
   online,
   done,
 }: {
   start: Edit
+  guests: Guests
   position: () => number
   duration: number
   online: boolean
@@ -88,13 +91,14 @@ function Editor({
   }
   async function save(mode: Plan['mode']) {
     work('Saving…')
-    const { id, kind, text, photo } = item
+    const { id, kind, text, photo, to } = item
     const plan: Plan = {
       id,
       kind,
       text,
       at: item.at || null,
       mode,
+      ...(to && guests.some((g) => g.id === to) ? { to } : {}),
       ...(kind === 'photo' && photo ? { photo } : {}),
     }
     const problem = await call('POST', '', plan)
@@ -113,16 +117,25 @@ function Editor({
   }
   const complete = item.kind === 'hearts' || (item.kind === 'letter' ? !!item.text.trim() : !!item.photo)
   const locked = !online || !!busy
+  // With one guest there is nothing to choose.
+  const nobody = guests.length > 1 && !guests.some((g) => g.id === item.to)
   if (preview)
     return (
       <div className="plannerBody">
         <div className="stage">
           <Reveal
-            gift={{ id: 'preview', kind: item.kind, text: item.text, photo: item.photo, time: 0 }}
+            gift={{
+              id: 'preview',
+              kind: item.kind,
+              text: item.text,
+              photo: item.photo,
+              time: 0,
+              to: '',
+            }}
             close={() => show(false)}
           />
         </div>
-        <p className="empty">This is what your partner will see. Nothing has been sent.</p>
+        <p className="empty">This is what your guest will see. Nothing has been sent.</p>
         <button className="second" onClick={() => show(false)}>
           Back to editing
         </button>
@@ -149,6 +162,23 @@ function Editor({
           </button>
         ))}
       </div>
+      {guests.length > 1 && (
+        <fieldset>
+          <legend>Who is it for?</legend>
+          <div className="kinds for">
+            {guests.map((g) => (
+              <button
+                type="button"
+                key={g.id}
+                aria-pressed={item.to === g.id}
+                onClick={() => change({ to: g.id })}
+              >
+                {g.name}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
       {item.kind === 'photo' && (
         <>
           {item.photo && (
@@ -178,7 +208,9 @@ function Editor({
               }}
             />
           </label>
-          <p className="empty">Choosing a photo can pause the movie for both of you.</p>
+          <p className="empty">
+            On a phone, choosing a photo stops the movie on this phone for a moment.
+          </p>
         </>
       )}
       <label>
@@ -229,7 +261,7 @@ function Editor({
         </>
       )}
       {error && <p role="alert">{error}</p>}
-      <button className="main" disabled={locked || !complete || (item.timed && !item.at)}>
+      <button className="main" disabled={locked || !complete || nobody || (item.timed && !item.at)}>
         {item.timed ? <Clock /> : <PaperPlaneTilt weight="fill" />}
         {item.timed ? 'Schedule surprise' : 'Send now'}
       </button>
@@ -253,12 +285,14 @@ function Editor({
 }
 export const Planner = memo(function Planner({
   items,
+  guests,
   online,
   duration,
   position,
   close,
 }: {
   items: Surprise[]
+  guests: Guests
   online: boolean
   duration: number
   position: () => number
@@ -269,6 +303,12 @@ export const Planner = memo(function Planner({
   useVisibleArea()
   const create = (kind: Kind, timed: boolean) =>
     open({ id: crypto.randomUUID(), kind, text: '', at: null, timed })
+  const label = (s: Surprise) => {
+    const name = guests.find((g) => g.id === s.to)?.name
+    if (!name && guests.length > 1 && (s.status === 'scheduled' || s.status === 'waiting'))
+      return 'Choose who it is for'
+    return [name && guests.length > 1 ? 'For ' + name : '', states[s.status]].filter(Boolean).join(' · ')
+  }
   const row = (s: Surprise) => (
     <button
       key={s.id}
@@ -288,7 +328,7 @@ export const Planner = memo(function Planner({
       </span>
       {s.at !== null && <b>{stamp(s.at)}</b>}
       <span className="words">{s.text || giftNames[s.kind]}</span>
-      {states[s.status] && <em>{states[s.status]}</em>}
+      {label(s) && <em>{label(s)}</em>}
       {s.status === 'waiting' ? <em>Cancel</em> : <CaretRight />}
     </button>
   )
@@ -312,6 +352,7 @@ export const Planner = memo(function Planner({
         <Editor
           key={edit.id}
           start={edit}
+          guests={guests}
           position={position}
           duration={duration}
           online={online}

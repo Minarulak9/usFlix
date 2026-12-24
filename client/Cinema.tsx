@@ -1,207 +1,181 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  Play,
-  FileVideo,
-  DownloadSimple,
-  Check,
-  Microphone,
-  ChatCircle,
-  Gift as GiftIcon,
-  SpeakerHigh,
-  ArrowsOut,
   ArrowCounterClockwise,
+  ArrowsOut,
+  ChatCircle,
+  Check,
+  DeviceMobile,
+  DownloadSimple,
+  FileVideo,
+  GearSix,
+  Gift as GiftIcon,
+  Microphone,
+  Phone,
+  Play,
+  SpeakerHigh,
   Stop,
-  FilmStrip,
 } from '@phosphor-icons/react'
 import {
-  matches,
-  ready,
-  other,
-  type Emoji,
-  type Gift,
-  type Surprise,
-  type Message,
-  type Note,
-  type Role,
-  type State,
+  active as canWatch,
+  fits,
+  isHost,
+  position,
+  unready,
+  watching,
+  type Command,
+  type Seat,
 } from '../shared/room'
-import { Player, inspect } from './player'
-import { HoldMic, movie, quietVoice, VoicePop } from './Voice'
+import { Brand } from './Brand'
+import { useCall } from './call/useCall'
+import { CallBar, CallInvite, CallOptions } from './CallBar'
 import { Chat } from './Chat'
+import { useDownload } from './download/useDownload'
+import { Getting, size } from './Getting'
+import { GiftLayer } from './Gifts'
+import { Options, type DoubleTap } from './Options'
+import { Avatar, list, PersonRow } from './people'
 import { Photo } from './Photo'
-import { forgetPictures } from './picture'
-import { GiftLayer, arrange } from './Gifts'
+import { Floats, GIF_PAGE, gifUrl, QuickEmoji } from './Reactions'
+import { Controls, time, useWakeLock } from './Screen'
+import { localFile } from './source'
+import { useSubtitles } from './subtitles'
 import { Planner } from './Surprises'
-import { Conversation, type Content, type Entry } from './conversation'
-import { Floats, GIF_PAGE, QuickEmoji, gifUrl, useFloats } from './Reactions'
-import { canTurnScreen, Controls, fillScreen, time, SeatRow, useWakeLock } from './Screen'
+import { useRoom } from './useRoom'
+import { useCinemaView } from './view'
+import { HoldMic, VoicePop } from './Voice'
 
-export function Brand() {
-  return (
-    <div className="brand row">
-      <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
-        <path d="M16 28 4 16C-4 6 9 -1 16 7 23 -1 36 6 28 16Z" />
-        <path d="M14 11 21 15 14 19Z" strokeLinejoin="round" strokeWidth="1.8" />
-      </svg>
-      UsFlix
-    </div>
-  )
+const problems = {
+  denied: 'Only the host can do that in this room.',
+  unready: 'Nobody is ready to watch yet.',
+  waiting: 'Someone is still getting ready.',
+  stale: 'Something changed at the same moment. Try again.',
+  invalid: '',
 }
-export function Cinema({ role }: { role: Role }) {
-  const video = useRef<HTMLVideoElement>(null),
-    controller = useRef<Player | null>(null),
-    input = useRef<HTMLInputElement>(null)
-  const [state, setState] = useState<State>(),
-    [name, title] = useState(''),
-    [error, notify] = useState('')
-  const [online, setOnline] = useState(false),
-    [notes, setNotes] = useState<Note[]>([])
-  const [talking, setTalking] = useState(false),
-    [popped, pop] = useState<Note | null>(null),
-    [seen, mark] = useState(''),
-    [full, expand] = useState(false),
-    [turned, turn] = useState(false)
+type Panel = '' | 'chat' | 'surprises'
+export function Cinema({ id, seat }: { id: string; seat: Seat }) {
+  const [panel, openPanel] = useState<Panel>('')
+  const chatting = panel === 'chat'
+  const room = useRoom(id, seat, chatting)
+  const {
+    video,
+    state,
+    online,
+    preview,
+    held,
+    file,
+    quiet,
+    notes,
+    entries,
+    plans,
+    toast,
+    popped,
+    react,
+  } = room
+  const p = () => room.player.current!
+  const input = useRef<HTMLInputElement>(null),
+    hide = useRef(0),
+    tapTimer = useRef(0),
+    lastTap = useRef<{ at: number; x: number; y: number } | null>(null),
+    draft = useRef('')
   const [elapsed, tick] = useState(0),
     [countdown, count] = useState(0),
-    [checking, check] = useState(false)
-  const [visible, show] = useState(true),
+    [visible, show] = useState(true),
     [locked, lock] = useState(false),
-    [muted, mute] = useState(false)
-  const [preview, previewMode] = useState<'off' | 'starting' | 'playing' | 'checked'>('off')
-  const [rtt, latency] = useState<number>(),
-    [resolution, quality] = useState(0)
-  const talk = useRef<Conversation | null>(null),
-    draft = useRef(''),
-    lastTap = useRef<{ at: number; x: number; y: number } | null>(null),
-    tapTimer = useRef<number>(0),
-    toastTimer = useRef<number>(0)
-  const [panel, openPanel] = useState<'' | 'chat' | 'surprises'>('')
-  const chatting = panel === 'chat',
-    chat = (on: boolean) => openPanel(on ? 'chat' : '')
-  const [plans, setPlans] = useState<Surprise[]>([]),
-    [gifts, setGifts] = useState<Gift[]>([]),
-    [reveals, setReveals] = useState<Gift[]>([])
-  const reading = useRef('')
-  const [skippedSeen, noteSkipped] = useState(0)
-  const [entries, setEntries] = useState<Entry[]>([]),
+    [muted, mute] = useState(false),
+    [volume, setVolume] = useState<number>(),
+    [height, setHeight] = useState(0),
+    [talking, setTalking] = useState(false),
+    [options, openOptions] = useState(false),
+    [trouble, setTrouble] = useState(''),
+    [heardNote, markNote] = useState(''),
     [read, markRead] = useState(''),
-    [toast, setToast] = useState<Message | null>(null),
+    [skippedSeen, noteSkipped] = useState(0),
     [gifs, setGifs] = useState<string[]>([]),
-    [quiet, setQuietState] = useState(() => localStorage.getItem('usflix-quiet') === '1')
-  const { floats, add: float, clear: clearFloats } = useFloats()
-  // Socket callbacks outlive a render, so they read the current view from here.
-  const view = useRef({ chatting, quiet })
-  view.current = { chatting, quiet }
-  const url = useRef(''),
-    hide = useRef<number>(0),
-    timeout = useRef<number>(0)
-  const c = state?.clock,
-    me = state?.seats[role],
-    them = state?.seats[other(role)]
-  const loaded = !!name && !!controller.current?.movie && !!me?.file && !checking && !me.reselect
-  const different = !!(state && loaded && them?.file && !them.reselect && !matches(state))
-  const together = online && !!state && ready(state)
+    [doubleTap, setTap] = useState<DoubleTap>(
+      () => (localStorage.getItem('usflix-tap') as DoubleTap) || 'heart',
+    )
+  const subtitles = useSubtitles(video)
+
+  const host = isHost({ seat }),
+    me = state?.people.find((x) => x.id === id),
+    film = state?.film ?? null,
+    c = state?.clock
+  const others = state?.people.filter((x) => x.id !== id) ?? [],
+    here = others.filter((x) => x.online),
+    guests = state?.people.filter((x) => !isHost(x)) ?? []
+  const download = useDownload(room.player, film),
+    fetching = download.active && !file.source,
+    offered = !!film && seat !== 'pc' && (!!state?.settings.share || download.kept === 1)
+  const call = useCall(room.player, state, id)
+  const remote = !!me?.remote,
+    loaded = !!file.source && !file.loading && !!me?.file && !me.checking && !me.reselect,
+    different = loaded && !!film && !fits(film, me!.file)
   const playing = !!c?.playing,
-    started = !!c?.started
-  const unread = notes.filter((n) => n.role !== role).at(-1)?.id || ''
-  const newest = entries.filter((m) => m.role !== role).at(-1)?.id || ''
-  const unreadChat = (!!newest && newest !== read) || (!!unread && unread !== seen)
-  const duration = me?.file?.duration || 0
-  const p = () => controller.current!
-  const active = !!(loaded && started && me?.ready && !different)
-  const wide = active && full
-  const testing = preview === 'playing' || preview === 'starting'
-  const over = !!controller.current?.over,
-    unplayable = !!controller.current?.unplayable
-  const titleText = state?.details.title || name || (over ? 'Movie night' : 'Choose a movie')
-  useWakeLock(playing && active && online)
+    started = !!c?.started,
+    testing = preview === 'playing' || preview === 'starting',
+    over = !!room.player.current?.over,
+    unplayable = !!room.player.current?.unplayable
+  // The movie is on this screen, or this device controls it.
+  const active = !!film && started && !over && (remote || (loaded && !!me?.ready && !different))
+  const ready = !!state && !!me && canWatch(state, me),
+    audience = state ? watching(state).length : 0,
+    late = state ? unready(state).filter((x) => x.id !== id) : []
+  const can = online && active && audience > 0 && p().controls
+  const duration = film?.duration || me?.file?.duration || 0
+  const title =
+    film?.title ||
+    file.source?.label ||
+    (over ? 'Movie night' : film || host ? 'Choose the movie' : 'Waiting for the movie')
+  useWakeLock((playing && active && online && !held) || download.active || call.phase === 'in')
+
   function reveal() {
     show(true)
     clearTimeout(hide.current)
-    if (playing)
+    if (playing && !remote)
       hide.current = window.setTimeout(() => show(false), 3600 + Math.max(0, (c?.at || 0) - p().now()))
   }
+  const { wide, turned, cinema, leave, tapped } = useCinemaView(active && !remote, reveal)
+  async function command(action: Command['action'], more?: Partial<Command>) {
+    reveal()
+    const outcome = await p().command(action, more)
+    setTrouble('error' in outcome ? problems[outcome.error] : '')
+  }
   useEffect(() => {
-    const v = video.current!
-    // Messages that were here before this phone joined do not pop up.
-    let known: Set<string> | undefined
-    const player = (controller.current = new Player(
-      v,
-      role,
-      setState,
-      notify,
-      setOnline,
-      (list) => {
-        setNotes(list)
-        const fresh = known && list.filter((n) => n.role !== role && !known!.has(n.id)).at(-1)
-        known = new Set(list.map((n) => n.id))
-        if (!list.length) pop(null)
-        else if (fresh && !view.current.quiet && !view.current.chatting) pop(fresh)
+    if (!trouble) return
+    const timer = setTimeout(() => setTrouble(''), 4000)
+    return () => clearTimeout(timer)
+  }, [trouble])
+  useEffect(() => {
+    const v = video.current!,
+      sound = () => {
+        mute(v.muted)
       },
-      latency,
-      previewMode,
-    ))
-    const conversation = (talk.current = new Conversation(
-      player.socket,
-      role,
-      setEntries,
-      (m) => {
-        if (view.current.quiet) return
-        if (m.gif) float({ gif: m.gif })
-        // A photo being looked at is not replaced. The new message waits in the chat.
-        else if (
-          m.role !== role &&
-          !view.current.chatting &&
-          !document.querySelector('dialog.viewer[open]')
-        ) {
-          setToast(m)
-          clearTimeout(toastTimer.current)
-          toastTimer.current = window.setTimeout(() => setToast(null), m.photo ? 9000 : 5000)
-        }
-      },
-      (r) => {
-        if (!view.current.quiet) float({ emoji: r.emoji })
-      },
-    ))
-    const shown = new Set<string>()
-    player.socket.on('surprises', setPlans)
-    player.socket.on('gifts', setGifts)
-    player.socket.on('gift', (gift: Gift, received?: (shown: boolean) => void) => {
-      // Stay silent while the page is hidden. The server offers the gift again.
-      if (document.hidden) return received?.(false)
-      if (!shown.has(gift.id)) {
-        shown.add(gift.id)
-        const { quiet } = view.current,
-          current = reading.current
-        setReveals((all) => arrange(all, gift, current, quiet))
-      }
-      received?.(true)
-    })
-    player.socket.on('disconnect', (reason) => {
-      if (reason !== 'io server disconnect') return
-      forgetPictures()
-      setPlans([])
-      setGifts([])
-      setReveals([])
-    })
+      size = () => setHeight(v.videoHeight)
+    // iPhones ignore this and keep the volume on their own buttons.
+    v.volume = 0.99
+    if (v.volume < 1) setVolume((v.volume = 1))
+    v.addEventListener('volumechange', sound)
+    v.addEventListener('loadedmetadata', size)
     return () => {
-      conversation.close()
-      quietVoice()
-      forgetPictures()
-      player.close()
-      clearTimeout(tapTimer.current)
-      clearTimeout(toastTimer.current)
-      URL.revokeObjectURL(url.current)
+      v.removeEventListener('volumechange', sound)
+      v.removeEventListener('loadedmetadata', size)
       clearTimeout(hide.current)
-      clearTimeout(timeout.current)
+      clearTimeout(tapTimer.current)
     }
   }, [])
+  function setLevel(v: number) {
+    const level = Math.max(0, Math.min(1, v))
+    setVolume((old) => (old === undefined ? old : level))
+    video.current!.muted = !level
+  }
+  // What this person chose, and less while somebody in the call talks.
+  useEffect(() => {
+    if (volume !== undefined) video.current!.volume = volume * (call.lower ? 0.35 : 1)
+  }, [volume, call.lower])
+  useEffect(() => call.hush(talking), [talking, call.mic])
   useEffect(() => {
     reveal()
-    if (!c?.playing) {
-      count(0)
-      return
-    }
+    if (!c?.playing) return count(0)
     const update = () => {
       const n = Math.ceil((c.at - p().now()) / 1000)
       count(n > 0 && n <= 3 ? n : 0)
@@ -211,109 +185,90 @@ export function Cinema({ role }: { role: Role }) {
     update()
     return () => clearInterval(timer)
   }, [c?.rev, online])
+  // Without a movie here, the position comes from the room.
   useEffect(() => {
-    if (!active) {
-      lock(false)
-      expand(false)
-      return
-    }
-    const media = window.matchMedia(
-      // The minimum width keeps an open portrait keyboard from looking like a rotation.
-      '(orientation: landscape) and (max-height: 620px) and (min-width: 500px)',
-    )
-    const upright = window.matchMedia('(orientation: portrait)')
-    let sideways = false
-    function orient() {
-      if (media.matches) {
-        sideways = true
-        expand(true)
-      } else if (upright.matches && sideways) {
-        // Turning the phone back up leaves cinema view, like other video apps.
-        sideways = false
-        expand(false)
-      }
-    }
-    orient()
-    media.addEventListener('change', orient)
-    upright.addEventListener('change', orient)
-    return () => {
-      media.removeEventListener('change', orient)
-      upright.removeEventListener('change', orient)
-    }
-  }, [active])
+    if (!remote || !c) return
+    const update = () => tick(Math.min(position(c, p().now()), duration))
+    update()
+    const timer = setInterval(update, 500)
+    return () => clearInterval(timer)
+  }, [remote, c?.rev, c?.at, duration])
   useEffect(() => {
-    if (!wide) {
-      turn(false)
-      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
-      return
-    }
-    // Leaving full screen with the phone's own back gesture leaves cinema view too.
-    let filled = !!document.fullscreenElement
-    function change() {
-      if (filled && !document.fullscreenElement) expand(false)
-      filled = !!document.fullscreenElement
-    }
-    document.addEventListener('fullscreenchange', change)
-    return () => document.removeEventListener('fullscreenchange', change)
+    if (!wide) lock(false)
   }, [wide])
-  // Runs inside the tap, because browsers allow full screen only then.
-  function cinema(on: boolean) {
-    expand(on)
-    reveal()
-    if (!on) return
-    if (!canTurnScreen()) return turn(true)
-    void fillScreen(true).then((done) => turn(!done))
-  }
-  // A voice message pauses the movie on both phones and then continues it, unless somebody
-  // pressed something else in the meantime.
+  useEffect(() => subtitles.clear(), [film?.sample])
+
+  // Buttons on headphones, keyboards and the small window mean everyone, like the ones on screen.
   useEffect(() => {
-    let expected = 0,
-      retry = 0
-    movie.hold = () => {
-      clearTimeout(retry)
-      const clock = p().state?.clock
-      if (!clock?.playing) return
-      expected = clock.rev + 1
-      p().command('listen')
-    }
-    movie.release = () => {
-      let tries = 0
-      const resume = () => {
-        const clock = p().state?.clock
-        if (!expected || !clock || clock.rev > expected) expected = 0
-        else if (clock.rev === expected) {
-          expected = 0
-          if (!clock.playing) p().command('play')
-        } else if (++tries < 15) retry = window.setTimeout(resume, 200)
-        else expected = 0
+    const session = navigator.mediaSession
+    if (!session || !active) return
+    const actions: [MediaSessionAction, () => void][] = [
+      ['play', () => (p().held ? p().rejoin() : void command('play'))],
+      // Somebody who may not control the room still can stop their own device.
+      ['pause', () => (p().controls ? void command('pause') : video.current!.pause())],
+      ['seekbackward', () => p().skip(-10)],
+      ['seekforward', () => p().skip(10)],
+    ]
+    const set = (name: MediaSessionAction, act: (() => void) | null) => {
+      try {
+        session.setActionHandler(name, act)
+      } catch {
+        /* Not every browser knows every button. */
       }
-      resume()
     }
+    for (const [name, act] of actions) set(name, act)
+    session.metadata = new MediaMetadata({ title: film?.title || 'UsFlix' })
     return () => {
-      clearTimeout(retry)
-      movie.hold = movie.release = () => {}
+      for (const [name] of actions) set(name, null)
     }
-  }, [])
+  }, [active, film?.title])
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      // An open dialog closes itself first.
-      if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return
-      if (panel) openPanel('')
-      else if (!wide) return
-      else if (locked) lock(false)
-      else expand(false)
+      if (e.defaultPrevented || document.querySelector('dialog[open]')) return
+      if (e.key === 'Escape') {
+        if (panel) openPanel('')
+        else if (locked) lock(false)
+        else if (wide) leave()
+        return
+      }
+      const on = e.target as HTMLElement
+      if (e.ctrlKey || e.metaKey || e.altKey || on.closest?.('input, textarea, select')) return
+      if (!active || locked) return
+      // A focused button keeps its own Space and Enter.
+      const act: Record<string, () => void> = {
+        ...(on.closest?.('button, a')
+          ? {}
+          : { ' ': () => can && void command(playing ? 'pause' : 'play') }),
+        k: () => can && void command(playing ? 'pause' : 'play'),
+        ArrowLeft: () => p().skip(-10),
+        ArrowRight: () => p().skip(10),
+        ArrowUp: () => setLevel((volume ?? 1) + 0.1),
+        ArrowDown: () => setLevel((volume ?? 1) - 0.1),
+        m: () => (video.current!.muted = !video.current!.muted),
+        f: () => !remote && (wide ? leave() : cinema(true)),
+        c: () => openPanel('chat'),
+      }
+      const run = act[e.key.length === 1 ? e.key.toLowerCase() : e.key]
+      if (!run || (e.repeat && !e.key.startsWith('Arrow'))) return
+      e.preventDefault()
+      run()
+      reveal()
     }
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
-  }, [wide, locked, panel])
+  })
+
+  // Conversation
+  const unreadNote = notes.filter((n) => !room.mine(n.by)).at(-1)?.id || '',
+    newest = entries.filter((m) => !room.mine(m.by)).at(-1)?.id || ''
+  const unreadChat = (!!newest && newest !== read) || (!!unreadNote && unreadNote !== heardNote)
   useEffect(() => {
-    if (chatting) {
-      markRead(newest)
-      mark(unread)
-      setToast(null)
-      pop(null)
-    }
-  }, [chatting, newest, unread])
+    if (!chatting) return
+    markRead(newest)
+    markNote(unreadNote)
+    room.setToast(null)
+    room.pop(null)
+  }, [chatting, newest, unreadNote])
   const loadGifs = useCallback(() => {
     fetch('/api/gifs')
       .then((r) => (r.ok ? r.json() : []))
@@ -331,11 +286,11 @@ export function Cinema({ role }: { role: Role }) {
     const queue = favorites.split(',')
     let stopped = false
     function next() {
-      const id = stopped ? undefined : queue.shift()
-      if (!id) return
+      const gif = stopped ? undefined : queue.shift()
+      if (!gif) return
       const image = new Image()
       image.onload = image.onerror = next
-      image.src = gifUrl(id)
+      image.src = gifUrl(gif)
     }
     const timer = setTimeout(next, 1500)
     return () => {
@@ -343,40 +298,28 @@ export function Cinema({ role }: { role: Role }) {
       clearTimeout(timer)
     }
   }, [favorites])
-  const setQuiet = useCallback((value: boolean) => {
-    localStorage.setItem('usflix-quiet', value ? '1' : '0')
-    setQuietState(value)
-    if (value) {
-      clearFloats()
-      setToast(null)
-      pop(null)
-    }
-  }, [])
-  const react = useCallback((emoji: Emoji) => {
-    if (talk.current?.react(emoji) && !view.current.quiet) float({ emoji })
-  }, [])
-  const send = useCallback((content: Content) => talk.current!.send(content), [])
-  const retry = useCallback((id: string) => talk.current!.retry(id), [])
-  const discard = useCallback((id: string) => talk.current!.discard(id), [])
-  const heard = useCallback(() => popped && mark(popped.id), [popped])
-  const closePop = useCallback(() => pop(null), [])
+  const heard = useCallback(() => popped && markNote(popped.id), [popped])
+  const closePop = useCallback(() => room.pop(null), [])
   const closePanel = useCallback(() => openPanel(''), [])
-  const position = useCallback(
-    () => (controller.current?.state?.clock.started ? video.current!.currentTime : 0),
-    [],
-  )
-  const skipped = plans.filter((s) => s.status === 'skipped').length
-  const planAlert = skipped > skippedSeen
+  const moviePosition = useCallback(() => {
+    const clock = p().state?.clock
+    return clock?.started ? position(clock, p().now()) : 0
+  }, [])
+  const names = useRef(new Map<string, string>())
+  for (const x of state?.people ?? []) names.current.set(x.id, x.name)
+  const nameOf = useCallback((who: string) => names.current.get(who) ?? 'your guest', [])
+  const skipped = plans.filter((s) => s.status === 'skipped').length,
+    planAlert = skipped > skippedSeen
   useEffect(() => {
     if (panel === 'surprises' || skipped < skippedSeen) noteSkipped(skipped)
   }, [panel, skipped])
+
   // Wait before acting on one tap. Showing the controls at once would put the timeline
   // under the second tap of a heart and move the movie.
   function tap(e: { timeStamp: number; clientX: number; clientY: number }) {
     const last = lastTap.current
     clearTimeout(tapTimer.current)
-    // Turning the phone opened cinema view without a tap, so full screen has to wait for one.
-    if (wide && !turned && !document.fullscreenElement && canTurnScreen()) void fillScreen(false)
+    tapped()
     if (
       active &&
       !locked &&
@@ -385,98 +328,197 @@ export function Cinema({ role }: { role: Role }) {
       Math.hypot(e.clientX - last.x, e.clientY - last.y) < 60
     ) {
       lastTap.current = null
-      react('❤️')
-      return
+      if (doubleTap === 'heart') return react('❤️')
+      const box = video.current!.getBoundingClientRect()
+      // In turned cinema view the movie runs down the screen.
+      const back = turned ? e.clientY < box.top + box.height / 2 : e.clientX < box.left + box.width / 2
+      p().skip(back ? -10 : 10)
+      return reveal()
     }
     lastTap.current = { at: e.timeStamp, x: e.clientX, y: e.clientY }
     const hideNow = visible && playing && !locked
     tapTimer.current = window.setTimeout(() => (hideNow ? show(false) : reveal()), 300)
   }
   function choose(f: File) {
-    p().reset()
-    expand(false)
-    notify('')
-    check(true)
-    quality(0)
-    mute(false)
-    p().socket.emit('checking', true)
-    title(f.name.replace(/\.[^.]+$/, ''))
-    const v = video.current!
-    URL.revokeObjectURL(url.current)
-    const src = (url.current = URL.createObjectURL(f))
-    function fail() {
-      if (url.current !== src) return
-      clearTimeout(timeout.current)
-      p().reset()
-      check(false)
-      title('')
-      notify(
-        'Could not play this file. Check that it finished downloading. It should be an MP4 with H.264 video and AAC sound, opened in Safari or Chrome.',
-      )
-      URL.revokeObjectURL(src)
-      url.current = ''
-    }
-    clearTimeout(timeout.current)
-    timeout.current = window.setTimeout(fail, 20000)
-    v.onloadedmetadata = async () => {
-      try {
-        const info = await inspect(f, v.duration)
-        if (url.current !== src) return
-        clearTimeout(timeout.current)
-        quality(v.videoHeight)
-        p().movie = info
-        if (p().connected) p().socket.emit('file', info)
-        check(false)
-      } catch {
-        fail()
-      }
-    }
-    v.onerror = fail
-    v.src = src
-    v.load()
+    leave()
+    setHeight(0)
+    void download.drop()
+    void p().load(localFile(f))
   }
+  async function leaveRoom() {
+    await fetch('/api/leave', { method: 'POST' }).catch(() => {})
+    location.reload()
+  }
+  const floatVideo = video.current as
+    (HTMLVideoElement & { webkitSetPresentationMode?: (mode: string) => void }) | null
+  const canFloat =
+    active && !remote && (document.pictureInPictureEnabled || !!floatVideo?.webkitSetPresentationMode)
+  function openSmallWindow() {
+    openOptions(false)
+    if (document.pictureInPictureEnabled) void floatVideo!.requestPictureInPicture().catch(() => {})
+    else floatVideo!.webkitSetPresentationMode!('picture-in-picture')
+  }
+
   const status = !online
-    ? error
+    ? over
       ? 'Disconnected'
       : 'Reconnecting'
-    : different
-      ? 'Different files'
-      : !them?.online
-        ? them?.file
-          ? 'Partner offline'
-          : 'Room open'
-        : together
-          ? playing
-            ? 'Playing together'
-            : 'Both ready'
-          : 'Both here'
+    : active && playing
+      ? audience + ' watching'
+      : here.length
+        ? here.length + 1 + ' here'
+        : 'Room open'
   const hint =
-    error ||
-    (!online
+    room.error ||
+    trouble ||
+    (!online && !over
       ? 'Reconnecting. This usually takes a few seconds.'
       : different
-        ? 'You each have a different copy. Choose the same movie file on both phones.'
-        : them?.file && !them.online
-          ? 'Your partner lost the connection. The movie waits until they are back.'
+        ? host && seat === 'phone'
+          ? 'This is not the movie chosen on the PC. Choose the same file here.'
+          : 'This is a different file. Ask the host for the same movie file.'
+        : held && playing
+          ? 'The movie goes on without this device.'
           : state?.reason || '')
-  // What this phone is waiting for, once its own steps are done.
-  const waiting = !them?.online
-    ? 'You are all set. Waiting for your partner to join.'
-    : them.file && !them.reselect
-      ? 'You are all set. Your partner is checking the picture and sound.'
-      : 'You are all set. Your partner is choosing the movie file.'
   const pick = () => input.current?.click()
-  const resume = (!started && together && state?.resume) || 0
-  const download = state?.details.download
-  const longLatency = (rtt ?? 0) > 500
-  const soundCheck = loaded && !me?.ready && !different
-  const mode = active || testing
-  const disabled = !online || checking
+  const resume = (!started && state?.resume) || 0,
+    lateNames = list(late.map((x) => x.name))
+  const mode = active || testing,
+    disabled = !online || file.loading,
+    slow = online && (room.rtt ?? 0) > 500
+  const start = (partial = false) => command(resume ? 'resume' : 'play', partial ? { partial } : {})
+  const remoteSwitch = seat === 'phone' && !over && !(started && me?.ready) && (
+    <button className="second" disabled={!online} onClick={() => p().socket.emit('remote', !remote)}>
+      <DeviceMobile />
+      {remote ? 'Watch on this phone' : 'Use as a remote control'}
+    </button>
+  )
+  function steps() {
+    if (over) return null
+    if (!remote && (!loaded || different)) {
+      if (seat === 'pc')
+        return (
+          <p className="cue">
+            {file.loading ? 'Opening the movie…' : 'Choose the movie on the UsFlix dashboard.'}
+          </p>
+        )
+      if (fetching) return null
+      return (
+        <>
+          {offered && (
+            <button className="main" disabled={disabled} onClick={() => void download.start()}>
+              <DownloadSimple weight="bold" />
+              {download.kept === 1
+                ? 'Watch the downloaded copy'
+                : download.kept
+                  ? 'Continue the download'
+                  : 'Download & watch'}
+            </button>
+          )}
+          <button className={offered ? 'second' : 'main'} disabled={disabled} onClick={pick}>
+            <FileVideo />
+            {file.loading ? 'Checking file…' : different ? 'Choose another file' : 'Choose local file'}
+          </button>
+          {remoteSwitch}
+        </>
+      )
+    }
+    if (!remote && !me?.ready) {
+      if (preview === 'starting')
+        return (
+          <button className="main" disabled>
+            Starting preview…
+          </button>
+        )
+      if (preview === 'off')
+        return (
+          <button className="main" disabled={!online} onClick={() => p().testSound()}>
+            <SpeakerHigh />
+            Check picture &amp; sound
+          </button>
+        )
+      return (
+        <>
+          {unplayable && seat !== 'pc' && (
+            <button className="main" onClick={pick}>
+              <FileVideo />
+              Choose another file
+            </button>
+          )}
+          <p className="cue">Can you see and hear the movie?</p>
+          <button
+            className={unplayable ? 'second' : 'main'}
+            disabled={!online}
+            onClick={() => p().confirm()}
+          >
+            <Check weight="bold" />
+            I’m ready
+          </button>
+          {!testing && (
+            <button className="second" onClick={() => p().testSound()}>
+              <ArrowCounterClockwise />
+              Replay preview
+            </button>
+          )}
+        </>
+      )
+    }
+    if (started)
+      return (
+        <>
+          <QuickEmoji react={react} disabled={!online} />
+          {!remote && (
+            <button className="main" onClick={() => cinema(true)}>
+              <ArrowsOut />
+              Cinema view
+            </button>
+          )}
+        </>
+      )
+    if (!host)
+      return (
+        <p className="cue">
+          {film
+            ? 'You are all set. The host starts the movie' + (resume ? ' at ' + time(resume) : '') + '.'
+            : 'You are all set. Waiting for the host to choose the movie.'}
+        </p>
+      )
+    const alone = !here.some((x) => !x.remote),
+      possible = online && audience > 0
+    return (
+      <>
+        <button className="main" disabled={!possible || !!late.length || alone} onClick={() => start()}>
+          {possible && !late.length && !alone && <Play weight="fill" />}
+          {alone
+            ? 'Waiting for someone to join'
+            : late.length
+              ? 'Waiting for ' + lateNames
+              : !possible
+                ? 'Nobody is ready yet'
+                : resume
+                  ? 'Continue together · ' + time(resume)
+                  : 'Start together'}
+        </button>
+        {/* Starting without somebody is always a choice, never an accident. */}
+        {possible && !!late.length && (
+          <button className="second" onClick={() => start(true)}>
+            <Play weight="fill" />
+            Start without {lateNames}
+          </button>
+        )}
+        {possible && !!resume && !alone && !late.length && (
+          <button className="second" onClick={() => command('play')}>
+            <ArrowCounterClockwise />
+            Start from the beginning
+          </button>
+        )}
+        {remoteSwitch}
+      </>
+    )
+  }
   return (
     <main
-      className={
-        (wide ? 'wide ' : '') + (wide && turned && !panel ? 'turned ' : '') + (panel ? 'chatting' : '')
-      }
+      className={(wide ? 'wide ' : '') + (turned && !panel ? 'turned ' : '') + (panel ? 'chatting' : '')}
     >
       <section className={'card room ' + (mode ? 'selected' : '')}>
         <input
@@ -493,126 +535,135 @@ export function Cinema({ role }: { role: Role }) {
         <div
           className={
             'frame ' +
-            (mode ? '' : 'art') +
-            ' ' +
-            (active && playing && !visible && !hint && !talking && online ? 'clean' : '')
+            (mode && !remote ? '' : 'art') +
+            (active && playing && !visible && !hint && !talking && online && !remote ? ' clean' : '')
           }
+          onPointerMove={(e) => e.pointerType === 'mouse' && active && reveal()}
         >
           <video
             playsInline
             ref={video}
             preload="auto"
-            hidden={!name}
-            className={mode ? '' : 'standby'}
-            onTimeUpdate={(e) => tick(e.currentTarget.currentTime)}
+            hidden={!file.source}
+            className={mode && !remote ? '' : 'standby'}
+            onTimeUpdate={(e) => !remote && tick(e.currentTarget.currentTime)}
             onClick={tap}
           />
           <header className="row justify-between">
             <Brand />
-            <div className="row">
-              {wide && (
-                <div className="pair">
-                  <div className="avatar guest" />
-                  <div className="avatar host" />
-                </div>
-              )}
-              <span
-                aria-live="polite"
-                className={
-                  'badge ' +
-                  (online && !different && !longLatency && (!them?.file || them.online) ? 'good' : '')
-                }
-              >
-                <i />
-                {status}
-              </span>
-            </div>
+            <span
+              aria-live="polite"
+              className={'badge ' + (online && !different && !slow ? 'good' : '')}
+            >
+              <i />
+              {status}
+            </span>
           </header>
           {countdown > 0 && active && (
             <div className="counter" key={countdown}>
               {countdown}
             </div>
           )}
-          {!quiet && <Floats floats={floats} />}
+          {subtitles.line && active && !remote && <p className="subtitle">{subtitles.line}</p>}
+          {!quiet && <Floats floats={room.floats} />}
           <div className="pops" aria-live="polite">
             {popped && !quiet && !chatting && !testing && (
               <VoicePop key={popped.id} note={popped} heard={heard} close={closePop} />
             )}
             {toast && !quiet && !chatting && (
               <div className={'toast ' + (toast.photo ? 'withPhoto' : '')} key={toast.id}>
-                <div className={'avatar ' + toast.role} aria-hidden="true" />
+                <Avatar by={toast.by} />
                 {toast.photo ? (
                   <Photo
                     className="popPhoto"
                     path={'/api/pictures/' + toast.photo.id}
                     caption={toast.text}
                     opened={() => {
-                      clearTimeout(toastTimer.current)
+                      room.keepToast()
                       markRead(toast.id)
                     }}
-                    closed={() => setToast(null)}
+                    closed={() => room.setToast(null)}
                   >
                     <span className="what">
-                      <b>{toast.text || 'A photo for you'}</b>
+                      <b>{toast.text || 'A photo from ' + toast.by.name}</b>
                       <small>Tap to open</small>
                     </span>
                   </Photo>
                 ) : (
-                  <p>{toast.text}</p>
+                  <p>
+                    {here.length > 1 && <b>{toast.by.name} </b>}
+                    {toast.text}
+                  </p>
                 )}
               </div>
             )}
           </div>
-          {reveals[0] && !testing && (
+          {room.reveals[0] && !testing && (
             <GiftLayer
-              key={reveals[0].id}
-              gift={reveals[0]}
+              key={room.reveals[0].id}
+              gift={room.reveals[0]}
               quiet={quiet}
               reading={() => {
-                reading.current = reveals[0].id
+                room.reading.current = room.reveals[0].id
               }}
               close={() => {
-                const { id } = reveals[0]
-                reading.current = ''
-                setReveals((all) => all.filter((g) => g.id !== id))
+                const { id: done } = room.reveals[0]
+                room.reading.current = ''
+                room.setReveals((all) => all.filter((g) => g.id !== done))
               }}
             />
           )}
-          {(wide || !!panel) && hint && <div className="notice">{hint}</div>}
+          {held && active ? (
+            <div className="rejoin">
+              <p>This device stopped. {playing ? 'The movie goes on.' : 'The movie is paused.'}</p>
+              <button className="main" onClick={() => p().rejoin()}>
+                <Play weight="fill" />
+                Rejoin the movie
+              </button>
+            </div>
+          ) : (
+            (wide || !!panel) && hint && <div className="notice">{hint}</div>
+          )}
           {preview === 'playing' && (
             <button className="stopPreview" onClick={() => p().finishPreview()}>
               <Stop weight="fill" />
               Stop preview
             </button>
           )}
+          {wide && state && (
+            <div className="callOver">
+              {!quiet && <CallInvite call={call} state={state} />}
+              <CallBar call={call} state={state} id={id} />
+            </div>
+          )}
           {active && (
             <Controls
               playing={playing}
               online={online}
-              together={together}
+              can={can}
+              remote={remote}
               elapsed={elapsed}
               duration={duration}
               full={wide}
-              setFull={cinema}
+              setFull={(on) => (on ? cinema(true) : leave())}
               locked={wide && locked}
               setLock={lock}
               muted={muted}
               mute={() => {
                 video.current!.muted = !muted
-                mute(!muted)
               }}
-              command={(action, pos) => {
-                p().command(action, pos)
-                reveal()
-              }}
+              volume={volume}
+              setVolume={setLevel}
+              options={() => openOptions(true)}
+              command={(action, pos) => void command(action, pos === undefined ? {} : { pos })}
               skip={(seconds) => {
                 p().skip(seconds)
                 reveal()
               }}
               talking={setTalking}
               unreadChat={unreadChat}
-              chat={() => chat(true)}
-              plan={role === 'host' ? () => openPanel('surprises') : undefined}
+              chat={() => openPanel('chat')}
+              plan={host ? () => openPanel('surprises') : undefined}
               planAlert={planAlert}
               react={(e) => {
                 react(e)
@@ -623,21 +674,12 @@ export function Cinema({ role }: { role: Role }) {
           )}
         </div>
         <div className="content">
-          <small>
-            {testing
-              ? 'SOUND CHECK'
-              : active && !over
-                ? playing
-                  ? 'NOW PLAYING'
-                  : 'PAUSED'
-                : 'TONIGHT’S MOVIE'}
-          </small>
-          <h1>{titleText}</h1>
-          {loaded ? (
+          <h1>{title}</h1>
+          {loaded && !remote ? (
             <p className="meta row">
-              <FilmStrip /> {time(duration)}
-              {resolution > 0 ? '  ·  ' + resolution + 'p' : ''}{' '}
-              {!different && !over && !playing && !testing && (
+              {time(duration)}
+              {height > 0 ? ' · ' + height + 'p' : ''}
+              {seat !== 'pc' && !different && !over && !playing && !testing && !download.getting && (
                 <button onClick={pick}>
                   <FileVideo />
                   Change file
@@ -645,145 +687,86 @@ export function Cinema({ role }: { role: Role }) {
               )}
             </p>
           ) : (
-            !error && (
+            !room.error &&
+            !remote &&
+            seat !== 'pc' && (
               <p className="sub">
-                {checking
+                {file.loading
                   ? 'Checking your movie file…'
-                  : 'Choose the movie file you downloaded. You both need the same one. It stays on your phone.'}
+                  : offered
+                    ? 'You can watch while the movie downloads. It is ' +
+                      size(film!.bytes) +
+                      '. If you already have the same file, use that.'
+                    : 'Everyone plays their own copy of the same file. It stays on your device.'}
               </p>
             )
           )}
-          {loaded && state?.details.title && <p className="filename">{name}</p>}
-          {!over && (
-            <div className="seats" aria-live="polite">
-              <SeatRow seat={me} role={role} you different={different} />
-              <SeatRow seat={them} role={other(role)} you={false} different={different} />
-            </div>
+          {hint && (
+            <p role="status" className="hint">
+              {hint}
+            </p>
           )}
-          {hint && <p role="status">{hint}</p>}
-          {over ? null : !loaded || different ? (
+          {!over && !wide && state && (
             <>
-              <button className="main" disabled={disabled} onClick={pick}>
-                <FileVideo />
-                {checking ? 'Checking file…' : different ? 'Choose another file' : 'Choose local file'}
-              </button>
-              {download && (
-                <a className="second" href={download} target="_blank" rel="noopener noreferrer">
-                  <DownloadSimple />
-                  Get movie · {new URL(download).hostname}
-                </a>
-              )}
-            </>
-          ) : soundCheck ? (
-            preview === 'starting' ? (
-              <button className="main" disabled>
-                Starting preview…
-              </button>
-            ) : preview === 'off' ? (
-              <button className="main" disabled={!online} onClick={() => p().testSound()}>
-                <SpeakerHigh />
-                Check picture &amp; sound
-              </button>
-            ) : (
-              <>
-                {unplayable && (
-                  <button className="main" onClick={pick}>
-                    <FileVideo />
-                    Choose another file
-                  </button>
-                )}
-                <p className="cue">Can you see and hear the preview?</p>
-                <button
-                  className={unplayable ? 'second' : 'main'}
-                  disabled={!online}
-                  onClick={() => p().confirm()}
-                >
-                  <Check weight="bold" />
-                  I’m ready
-                </button>
-                {!testing && (
-                  <button className="second" onClick={() => p().testSound()}>
-                    <ArrowCounterClockwise />
-                    Replay preview
-                  </button>
-                )}
-              </>
-            )
-          ) : !started ? (
-            <>
-              <button
-                className="main"
-                disabled={!together || role !== 'host'}
-                onClick={() => p().command(resume ? 'resume' : 'play')}
-              >
-                {together && role === 'host' && <Play weight="fill" />}
-                {!together
-                  ? 'Waiting for your partner'
-                  : role === 'host'
-                    ? resume
-                      ? 'Continue together · ' + time(resume)
-                      : 'Start together'
-                    : 'Waiting for your partner to start'}
-              </button>
-              {!together && !hint && <p className="cue">{waiting}</p>}
-              {!!resume &&
-                (role === 'host' ? (
-                  <button className="second" onClick={() => p().command('play')}>
-                    <ArrowCounterClockwise />
-                    Start from beginning
-                  </button>
-                ) : (
-                  <p className="cue">You stopped last time at {time(resume)}</p>
-                ))}
-            </>
-          ) : (
-            <>
-              <QuickEmoji react={react} disabled={!online} />
-              <button className="main" onClick={() => cinema(true)}>
-                <ArrowsOut />
-                Cinema view
-              </button>
+              <CallInvite call={call} state={state} />
+              <CallBar call={call} state={state} id={id} />
             </>
           )}
+          {steps()}
+          {!over && !remote && <Getting download={download} started={started} />}
+          {!over && state && (
+            <ul className="seats" aria-live="polite" aria-label="People in this room">
+              {me && <PersonRow state={state} person={me} you />}
+              {others.map((x) => (
+                <PersonRow key={x.id} state={state} person={x} you={false} />
+              ))}
+            </ul>
+          )}
           {!over && (
-            <footer className="row justify-between">
-              <button onClick={() => chat(true)} disabled={testing}>
-                <ChatCircle />
+            <footer>
+              <button onClick={() => openPanel('chat')} disabled={testing}>
+                <ChatCircle weight={unreadChat ? 'fill' : 'regular'} />
                 {unreadChat ? 'New message' : 'Chat'}
               </button>
               <HoldMic disabled={!online || testing} active={setTalking}>
                 <Microphone />
                 Hold to talk
               </HoldMic>
-              {role === 'host' && (
+              {call.allowed && call.phase === 'out' && !call.invited && (
+                <button onClick={call.join} disabled={!online || testing}>
+                  <Phone />
+                  {call.others.length ? 'Join call' : 'Call'}
+                </button>
+              )}
+              {host && (
                 <button onClick={() => openPanel('surprises')} disabled={testing}>
                   <GiftIcon />
                   {planAlert ? 'Surprise skipped' : 'Surprises'}
                 </button>
               )}
+              <button onClick={() => openOptions(true)} disabled={testing}>
+                <GearSix />
+                Options
+              </button>
             </footer>
           )}
-          {online && rtt !== undefined && (
-            <div className={'latency ' + (longLatency ? 'slow' : '')}>
-              <i />
-              {longLatency ? 'Slow connection' : 'Connected'} · {rtt} ms
-            </div>
-          )}
+          {slow && <p className="latency">Slow connection. Messages may arrive late.</p>}
         </div>
         {chatting && (
           <Chat
-            role={role}
+            me={room.me}
+            nameOf={nameOf}
             entries={entries}
             notes={notes}
-            gifts={gifts}
+            gifts={room.gifts}
             gifs={gifs}
             online={online}
             quiet={quiet}
             draft={draft}
-            setQuiet={setQuiet}
-            send={send}
-            retry={retry}
-            discard={discard}
+            setQuiet={room.setQuiet}
+            send={room.send}
+            retry={room.retry}
+            discard={room.discard}
             react={react}
             loadGifs={loadGifs}
             close={closePanel}
@@ -792,11 +775,35 @@ export function Cinema({ role }: { role: Role }) {
         {panel === 'surprises' && (
           <Planner
             items={plans}
+            guests={guests}
             online={online}
-            duration={Math.min(duration, them?.file?.duration || duration)}
-            position={position}
+            duration={duration}
+            position={moviePosition}
             close={closePanel}
           />
+        )}
+        {options && (
+          <Options
+            subtitles={subtitles}
+            remote={remote}
+            watching={active && !remote}
+            speed={c?.speed ?? 1}
+            setSpeed={can ? (speed) => void command('speed', { speed }) : undefined}
+            doubleTap={doubleTap}
+            setDoubleTap={(v) => {
+              localStorage.setItem('usflix-tap', v)
+              setTap(v)
+            }}
+            resync={() => {
+              p().resync()
+              openOptions(false)
+            }}
+            float={canFloat ? openSmallWindow : undefined}
+            leave={leaveRoom}
+            close={() => openOptions(false)}
+          >
+            {state && <CallOptions call={call} state={state} volume={volume !== undefined} />}
+          </Options>
         )}
       </section>
     </main>

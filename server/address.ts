@@ -1,15 +1,22 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { get as plain } from 'node:http'
 import { get as secure } from 'node:https'
 import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+// The lab also runs this file directly in Node, which needs the real file name.
+import { sealSync, unsealSync } from './native.ts'
 
-const file = process.env.USFLIX_KEY_FILE || 'data/ngrok.key'
+const file = process.env.USFLIX_KEY_FILE || 'data/ngrok.key',
+  SEALED = 'dpapi:'
 export const looksLikeKey = (text: string) => /^[A-Za-z0-9_-]{20,200}$/.test(text)
 export function readKey() {
   try {
     const text = readFileSync(file, 'utf8').trim()
-    return looksLikeKey(text) ? text : ''
+    // A key that does not open stays where it is. It may belong to another Windows user.
+    const key = text.startsWith(SEALED) ? unsealSync(text.slice(SEALED.length)) : text
+    if (!key || !looksLikeKey(key)) return ''
+    if (key === text) protectOld(key)
+    return key
   } catch {
     return ''
   }
@@ -17,7 +24,30 @@ export function readKey() {
 export function saveKey(text: string) {
   if (!text) return rmSync(file, { force: true })
   mkdirSync(dirname(file), { recursive: true })
-  writeFileSync(file, text, { mode: 0o600 })
+  replace(protect(text) ?? text)
+}
+// Earlier versions kept the key as plain text. If it cannot be protected, it still works as it is.
+function protectOld(key: string) {
+  try {
+    const text = protect(key)
+    if (text) replace(text)
+  } catch {}
+}
+// The key is used only in a form that has just been opened again.
+function protect(key: string) {
+  const sealed = sealSync(key)
+  return sealed && unsealSync(sealed) === key ? SEALED + sealed : null
+}
+// Written beside the old file and then swapped, so a crash leaves one of the two complete.
+function replace(text: string) {
+  const next = file + '.' + process.pid + '.tmp'
+  try {
+    writeFileSync(next, text, { mode: 0o600, flush: true })
+    renameSync(next, file)
+  } catch (err) {
+    rmSync(next, { force: true })
+    throw err
+  }
 }
 
 type Listener = { url(): string | null; close(): Promise<void> }
@@ -79,8 +109,7 @@ export function openAddress(addr: string, authtoken: string, dropped: () => void
 
 export const LIMIT =
   'Your free ngrok allowance for this month is used up. It starts again on the first day of next month.'
-export const OFFLINE =
-  'Could not reach ngrok. Check the internet on this PC, then press Start movie night.'
+export const OFFLINE = 'Could not reach ngrok. Check the internet on this PC, then open the room again.'
 // Never show or log the original message. ngrok can repeat the key in it.
 export function explain(err: any) {
   if (err?.errorCode === 'LOAD')
@@ -89,7 +118,7 @@ export function explain(err: any) {
   if (/^(105|106|107|4018)$/.test(code ?? ''))
     return 'ngrok did not accept your key. Copy it again from the ngrok website and save it here.'
   if (code === '334' || code === '108')
-    return 'Your ngrok address is already in use. Close UsFlix or ngrok on your other PC, wait a minute, then press Start movie night.'
+    return 'Your ngrok address is already in use. Close UsFlix or ngrok on your other PC, wait a minute, then open the room again.'
   if (code === '725' || code === '727') return LIMIT
   if (
     !code &&
@@ -97,7 +126,7 @@ export function explain(err: any) {
   )
     return OFFLINE
   return (
-    'ngrok could not open your address. Wait a minute, then press Start movie night.' +
+    'ngrok could not open your address. Wait a minute, then open the room again.' +
     (code ? ' (ngrok error ' + code + ')' : '')
   )
 }

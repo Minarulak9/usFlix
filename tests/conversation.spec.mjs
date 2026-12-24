@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test'
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import { at, desk, fresh, gap, getReady, joinAs, joinHost, press, start } from './helpers.mjs'
 
-const desk = 'http://127.0.0.1:4240'
+const pc = desk(4240)
 const movie = process.env.USFLIX_MOVIE
 const folder = 'data/test-gifs'
 test.beforeAll(async () => {
@@ -15,67 +16,46 @@ test.beforeAll(async () => {
   }
 })
 // Each test starts from an empty room, even when the one before it stopped early.
-test.beforeEach(({ request }) => request.post(desk + '/action/end', { headers: { origin: desk } }))
+test.beforeEach(() => fresh(pc))
 test.afterAll(async () => {
   for (const f of await readdir(folder))
     if (f.startsWith('generated-')) await rm(folder + '/' + f, { force: true })
 })
 
-test('two phones chat and react while the movie keeps playing', async ({ browser, request }) => {
+test('two phones chat and react while the movie keeps playing', async ({ browser }) => {
   test.skip(!movie, 'Set USFLIX_MOVIE to a 40+ second H.264 MP4 with audio.')
-  const errors = []
   const shot = async (p, n) => {
     if (process.env.USFLIX_SHOTS)
       await p.screenshot({ path: process.env.USFLIX_SHOTS + '/' + n + '.png' })
   }
   const portrait = { width: 375, height: 760 },
     landscape = { width: 667, height: 375 }
-  async function join(link, options = {}) {
-    const context = await browser.newContext({
-      viewport: portrait,
-      isMobile: true,
-      hasTouch: true,
-      ...options,
-    })
-    await context.addInitScript(() => {
+  // Nobody here allows the microphone.
+  const prepare = (page) =>
+    page.addInitScript(() => {
       navigator.mediaDevices.getUserMedia = () =>
         Promise.reject(new DOMException('Permission denied', 'NotAllowedError'))
     })
-    const page = await context.newPage()
-    page.on('pageerror', (e) => errors.push(e.message))
-    await page.goto(link)
-    await page.getByText('Join room').click()
-    await expect(page.getByText('Choose local file')).toBeEnabled()
-    return page
-  }
-  const press = (p, name) => p.getByRole('button', { name, exact: true }).first().click()
   const field = (p) => p.getByRole('textbox', { name: 'Message' })
   const thread = (p) => p.getByRole('log')
   async function say(p, text) {
     await field(p).fill(text)
     await field(p).press('Enter')
   }
-  const links = await (await request.get(desk + '/room')).json()
-  expect(links.gifs.ready).toBeGreaterThan(0)
-  const a = await join(links.host),
-    b = await join(links.guest)
+  expect((await pc.room()).gifs.ready).toBeGreaterThan(0)
+  const a = await joinHost(browser, pc, { prepare }),
+    b = await joinAs(browser, pc, 'Ana', { prepare })
 
   // Chat works before anyone has chosen a movie.
   await a.getByRole('button', { name: 'Chat', exact: true }).click()
   await say(a, 'I saved you a seat')
   await expect(b.getByText('New message')).toBeVisible()
-  await expect(b.locator('.toast')).toHaveText('I saved you a seat')
+  await expect(b.locator('.toast p')).toHaveText('I saved you a seat')
   await press(a, 'Close chat')
-  for (const p of [a, b]) {
-    await p.locator('input[type=file]').setInputFiles(movie)
-    await p.getByText('Check picture & sound').click()
-    await expect.poll(() => p.locator('video').evaluate((v) => v.currentTime)).toBeGreaterThan(0)
-    await p.getByText('I’m ready').click()
-  }
-  await a.getByText('Start together').click()
-  const pos = (p) => p.locator('video').evaluate((v) => v.currentTime)
-  await expect.poll(() => pos(b), { timeout: 9000 }).toBeGreaterThan(0.3)
-  await expect.poll(() => pos(a)).toBeGreaterThan(0.3)
+  for (const p of [a, b]) await getReady(p, movie)
+  await start(a)
+  await expect.poll(() => at(b), { timeout: 9000 }).toBeGreaterThan(0.3)
+  await expect.poll(() => at(a)).toBeGreaterThan(0.3)
   // From here on, any pause, seek or remount of either player fails the test.
   for (const p of [a, b])
     await p.locator('video').evaluate((v) => {
@@ -89,9 +69,7 @@ test('two phones chat and react while the movie keeps playing', async ({ browser
       expect(await p.evaluate(() => window.interruptions)).toEqual([])
       expect(await p.evaluate(() => document.querySelector('video') === window.original)).toBe(true)
     }
-    // Read both at once so the two round trips do not count as drift.
-    const [x, y] = await Promise.all([pos(a), pos(b)])
-    expect(Math.abs(x - y)).toBeLessThan(0.4)
+    expect(await gap(a, b)).toBeLessThan(0.4)
   }
 
   await press(b, 'Open chat, new message')
@@ -208,22 +186,15 @@ test('two phones chat and react while the movie keeps playing', async ({ browser
   await expect(thread(b)).toContainText('sent from a tunnel', { timeout: 15000 })
   await expect(a.getByText('Waiting for connection')).toHaveCount(0)
   for (const p of [a, b]) await expect(p.getByText('sent from a tunnel')).toHaveCount(1)
-  expect(errors).toEqual([])
+  expect([a.errors, b.errors]).toEqual([[], []])
 
-  await request.post(desk + '/action/end', { headers: { origin: desk } })
+  await pc.post('/action/end')
   await expect(thread(b)).not.toContainText('I saved you a seat')
   await Promise.all([a.context().close(), b.context().close()])
 })
 
-test('reduced motion shows still reactions that clear themselves', async ({ browser, request }) => {
-  const links = await (await request.get(desk + '/room')).json()
-  const context = await browser.newContext({
-    viewport: { width: 375, height: 760 },
-    reducedMotion: 'reduce',
-  })
-  const page = await context.newPage()
-  await page.goto(links.host)
-  await page.getByText('Join room').click()
+test('reduced motion shows still reactions that clear themselves', async ({ browser }) => {
+  const page = await joinHost(browser, pc, { reducedMotion: 'reduce', isMobile: false, hasTouch: false })
   await page.getByRole('button', { name: 'Chat', exact: true }).click()
   await page.getByRole('button', { name: 'Emoji and GIFs' }).click()
   await page.getByRole('button', { name: 'Send heart' }).click()
@@ -232,21 +203,20 @@ test('reduced motion shows still reactions that clear themselves', async ({ brow
   await page.getByRole('button', { name: 'Send GIF 1' }).click()
   await expect(page.getByRole('log').locator('canvas.gif')).toBeVisible()
   await expect(page.locator('.float, .floatGif')).toHaveCount(0, { timeout: 7000 })
-  await context.close()
-  await request.post(desk + '/action/end', { headers: { origin: desk } })
+  await page.context().close()
 })
 
-test('a large GIF folder loads one page at a time', async ({ browser, request }) => {
-  const { host } = await (await request.get(desk + '/room')).json()
-  const context = await browser.newContext({ viewport: { width: 375, height: 760 } })
-  const page = await context.newPage()
+test('a large GIF folder loads one page at a time', async ({ browser }) => {
   const wanted = new Set()
-  page.on('request', (r) => {
-    const id = r.url().match(/\/api\/gifs\/([0-9a-f]{64})$/)?.[1]
-    if (id) wanted.add(id)
+  const page = await joinHost(browser, pc, {
+    isMobile: false,
+    hasTouch: false,
+    prepare: (p) =>
+      p.on('request', (r) => {
+        const id = r.url().match(/\/api\/gifs\/([0-9a-f]{64})$/)?.[1]
+        if (id) wanted.add(id)
+      }),
   })
-  await page.goto(host)
-  await page.getByText('Join room').click()
   await page.getByRole('button', { name: 'Chat', exact: true }).click()
   await page.getByRole('button', { name: 'Emoji and GIFs' }).click()
   await page.getByRole('button', { name: 'GIFs', exact: true }).click()
@@ -261,5 +231,5 @@ test('a large GIF folder loads one page at a time', async ({ browser, request })
   await expect(tiles).toHaveCount(12)
   await expect(page.locator('.tray img')).toHaveCount(0)
   expect(wanted.size).toBe(12)
-  await context.close()
+  await page.context().close()
 })

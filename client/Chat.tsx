@@ -11,14 +11,16 @@ import {
   Trash,
   X,
 } from '@phosphor-icons/react'
-import { TEXT_LIMIT, type Emoji, type Gift, type Note, type Role } from '../shared/room'
+import { TEXT_LIMIT, same, type Author, type Emoji, type Gift, type Note } from '../shared/room'
 import type { Content, Entry } from './conversation'
+import { Avatar } from './people'
 import { Keepsake } from './Gifts'
 import { Photo } from './Photo'
 import { shrink, upload } from './picture'
 import { HoldMic, VoiceNote } from './Voice'
 import { GIF_PAGE, GifImage, QuickEmoji } from './Reactions'
 
+const host: Author = { id: 'host', name: 'Host', host: true }
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
 // Safari slides the page under its keyboard instead of resizing it. Follow the visible area.
@@ -44,7 +46,9 @@ export function useVisibleArea() {
   }, [])
 }
 type Props = {
-  role: Role
+  me: Author
+  // Names of the people a surprise was for.
+  nameOf: (id: string) => string
   entries: Entry[]
   notes: Note[]
   gifts: Gift[]
@@ -128,11 +132,14 @@ export const Chat = memo(function Chat(p: Props) {
     ...p.gifts.map((gift) => ({ id: gift.id, time: gift.time, present: gift })),
   ].sort((a, b) => a.time - b.time)
   const unsent = p.entries.filter((e) => e.status)
+  const mine = (e: { by: Author }) => same(e.by, p.me)
+  const who = (e: { by: Author }) =>
+    mine(e) ? <span className="sr-only">You: </span> : <span className="by">{e.by.name}</span>
   const bubble = (e: Entry) => (
-    <div key={e.id} className={'message ' + (e.role === p.role ? 'mine ' : '') + (e.status ?? '')}>
-      {e.role !== p.role && <div className={'avatar ' + e.role} aria-hidden="true" />}
+    <div key={e.id} className={'message ' + (mine(e) ? 'mine ' : '') + (e.status ?? '')}>
+      {!mine(e) && <Avatar by={e.by} />}
       <div>
-        <span className="sr-only">{e.role === p.role ? 'You' : 'Partner'}: </span>
+        {who(e)}
         {e.photo && <Photo path={'/api/pictures/' + e.photo.id} size={e.photo} caption={e.text} />}
         {e.gif && <GifImage id={e.gif} label="Shared GIF" />}
         {e.text && <p>{e.text}</p>}
@@ -166,7 +173,7 @@ export const Chat = memo(function Chat(p: Props) {
         <button
           aria-label="Quiet mode"
           aria-pressed={p.quiet}
-          title="Hide messages and reactions over the movie on this phone"
+          title="Hide messages and reactions over the movie on this device"
           onClick={() => p.setQuiet(!p.quiet)}
         >
           {p.quiet ? <BellSlash weight="fill" /> : <Bell />}
@@ -176,22 +183,26 @@ export const Chat = memo(function Chat(p: Props) {
       <div className="thread" role="log" aria-label="Messages">
         <div>
           {!thread.length && !unsent.length && (
-            <p className="empty">Say something sweet. Messages disappear when movie night ends.</p>
+            <p className="empty">
+              No messages yet. Everything here is deleted when the host ends the room.
+            </p>
           )}
           {thread.map((e) =>
             'present' in e ? (
-              <div key={e.id} className={'message ' + (p.role === 'host' ? 'mine' : '')}>
-                {p.role !== 'host' && <div className="avatar host" aria-hidden="true" />}
+              <div key={e.id} className={'message ' + (p.me.host ? 'mine' : '')}>
+                {!p.me.host && <Avatar by={host} />}
                 <div>
+                  {p.me.host && <span className="by">For {p.nameOf(e.present.to)}</span>}
                   <Keepsake gift={e.present} />
                   <time>{clock(e.time)}</time>
                 </div>
               </div>
             ) : 'note' in e ? (
-              <div key={e.id} className={'message ' + (e.role === p.role ? 'mine' : '')}>
-                {e.role !== p.role && <div className={'avatar ' + e.role} aria-hidden="true" />}
+              <div key={e.id} className={'message ' + (mine(e) ? 'mine' : '')}>
+                {!mine(e) && <Avatar by={e.by} />}
                 <div className="noteBubble">
-                  <VoiceNote note={e} mine={e.role === p.role} />
+                  {who(e)}
+                  <VoiceNote note={e} mine={mine(e)} />
                   <time>{clock(e.time)}</time>
                 </div>
               </div>
@@ -295,7 +306,7 @@ export const Chat = memo(function Chat(p: Props) {
           {tray === 'emoji' ? (
             <>
               <QuickEmoji react={p.react} disabled={!p.online} />
-              <p className="empty">Floats over the movie on both phones</p>
+              <p className="empty">Floats over the movie for everyone</p>
             </>
           ) : p.gifs.length ? (
             <div className="gifs">
@@ -318,7 +329,7 @@ export const Chat = memo(function Chat(p: Props) {
             </div>
           ) : (
             <p className="empty">
-              {p.role === 'host'
+              {p.me.host
                 ? 'No GIFs yet. Add .gif files to media/gifs on the PC, then reopen this tab.'
                 : 'No GIFs in this room yet.'}
             </p>

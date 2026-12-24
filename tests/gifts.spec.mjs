@@ -1,18 +1,13 @@
 import { test, expect } from '@playwright/test'
-import { join, press } from './helpers.mjs'
+import { desk, fresh, joinAs, joinHost, press } from './helpers.mjs'
 
-const desk = 'http://127.0.0.1:4280'
-const end = (request) => request.post(desk + '/action/end', { headers: { origin: desk } })
-test.beforeEach(({ request }) => end(request))
-test.afterEach(({ request }) => end(request))
+const pc = desk(4280)
+test.beforeEach(() => fresh(pc))
+test.afterEach(() => fresh(pc))
 
-test('reduced motion shows a still surprise and drafts survive the room ending', async ({
-  browser,
-  request,
-}) => {
-  const first = await (await request.get(desk + '/room')).json()
-  const a = await join(browser, first.host),
-    b = await join(browser, first.guest, { reducedMotion: 'reduce' })
+test('reduced motion shows a still surprise and drafts survive the room ending', async ({ browser }) => {
+  const a = await joinHost(browser, pc),
+    b = await joinAs(browser, pc, 'Ana', { reducedMotion: 'reduce' })
   await press(a, 'Surprises')
   await press(a, 'Letter')
   await a.getByRole('textbox').fill('For next time')
@@ -23,8 +18,8 @@ test('reduced motion shows a still surprise and drafts survive the room ending',
   await expect(b.locator('.shower span').first()).toHaveCSS('animation-name', 'none')
   await expect(b.locator('.reveal')).toHaveCount(0, { timeout: 9000 })
   await Promise.all([a.context().close(), b.context().close()])
-  await end(request)
-  const again = await join(browser, (await (await request.get(desk + '/room')).json()).host)
+  await pc.post('/action/end')
+  const again = await joinHost(browser, pc)
   await press(again, 'Surprises')
   await expect(again.locator('.planRow')).toHaveCount(1)
   await again.getByText('For next time').click()
@@ -35,11 +30,9 @@ test('reduced motion shows a still surprise and drafts survive the room ending',
 
 test('an unopened gift never hides a newer one, and hidden pages can be cancelled', async ({
   browser,
-  request,
 }) => {
-  const links = await (await request.get(desk + '/room')).json()
-  const a = await join(browser, links.host),
-    b = await join(browser, links.guest)
+  const a = await joinHost(browser, pc),
+    b = await joinAs(browser, pc, 'Ana')
   const sendNow = async (kind, text) => {
     await press(a, kind)
     await a.getByRole('textbox').fill(text)

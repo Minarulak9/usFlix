@@ -4,6 +4,7 @@ import { EventEmitter } from 'node:events'
 import { Conversation } from '../dist/client/conversation.js'
 
 globalThis.window = globalThis
+const me = { id: 'p1', name: 'Mina', host: true }
 function setup() {
   const socket = new EventEmitter(),
     calls = [],
@@ -13,13 +14,13 @@ function setup() {
   let entries = []
   const talk = new Conversation(
     socket,
-    'host',
+    me,
     (e) => (entries = e),
     (m) => live.push(m),
     () => {},
   )
   const sync = (items = [], epoch = 'one') => socket.emit('messages', { epoch, items })
-  const posted = ({ draft }) => ({ id: 'host-' + draft.id, role: 'host', time: 1, text: draft.text })
+  const posted = ({ draft }) => ({ id: 'p1-' + draft.id, by: me, time: 1, text: draft.text })
   return { socket, calls, live, talk, sync, posted, list: () => entries }
 }
 test('a lost reply can be retried with the same ID and shows once', () => {
@@ -61,7 +62,7 @@ test('a dropped connection resends automatically and history settles delivered m
   assert.equal(calls[1].draft.text, 'still here')
   assert.equal(list().length, 2)
 })
-test('unsent words never reach a new partner', () => {
+test('unsent words never reach another room', () => {
   const { socket, calls, talk, sync, posted, list } = setup()
   sync()
   talk.send({ text: 'only for you' })

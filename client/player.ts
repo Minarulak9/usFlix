@@ -1,39 +1,47 @@
 import { io } from 'socket.io-client'
 import {
+  fits,
+  mayControl,
   position,
+  PROTOCOL,
   rateFor,
-  type State,
-  type Role,
-  type Note,
-  type Movie,
-  type Command,
   type Closing,
+  type Command,
+  type Movie,
+  type Note,
+  type Outcome,
+  type Seat,
+  type State,
 } from '../shared/room'
+import { metadata, pcMovie, type Source } from './source'
 
-export async function inspect(file: File, duration: number): Promise<Movie> {
-  if (!file.size || !Number.isFinite(duration) || duration <= 0 || duration > 86400)
-    throw Error('Choose a playable MP4 file.')
-  const samples = [0, 0.25, 0.5, 0.75, 1].map((f) => {
-    const p = Math.floor(Math.max(file.size - 32768, 0) * f)
-    return file.slice(p, p + 32768)
-  })
-  const bytes = await new Blob(samples).arrayBuffer()
-  const digest = await crypto.subtle.digest('SHA-256', bytes)
-  return {
-    duration,
-    bytes: file.size,
-    sample: Array.from(new Uint8Array(digest), (x) => x.toString(16).padStart(2, '0')).join(''),
-  }
+export type Preview = 'off' | 'starting' | 'playing' | 'checked'
+export type Listener = {
+  state(s: State): void
+  notify(text: string): void
+  online(on: boolean): void
+  notes(list: Note[]): void
+  latency(ms: number): void
+  preview(value: Preview): void
+  // This device stopped by itself and is not following the group.
+  held(on: boolean): void
+  // Another movie file is in the player, or none.
+  source(source: Source | undefined, loading: boolean): void
 }
+const UNPLAYABLE =
+  'Could not play this file. Check that it finished downloading. It should be an MP4 with H.264 video and AAC sound, opened in Safari or Chrome.'
+const touch = () => matchMedia('(pointer: coarse)').matches
 
 export class Player {
   socket = io({ autoConnect: false, transports: ['websocket', 'polling'], tryAllTransports: true })
   state?: State
   movie?: Movie
+  source?: Source
   unlocked = false
   offset = 0
   connected = false
-  // The seat is gone for good. Only a new link brings this phone back.
+  held = false
+  // The place is gone for good. Only an invitation brings this device back.
   over = false
   // The sound check found no sound or no picture in this file.
   unplayable = false
@@ -41,7 +49,6 @@ export class Player {
   private timers: number[] = []
   private start?: number
   private dropping?: number
-  private stalling?: number
   private late = 0
   private attempt = 0
   private previewTimer?: number
@@ -53,253 +60,276 @@ export class Player {
   private target?: number
   private waiting = false
   private skipping?: number
+  private loading = false
+  // The next pause event is our own doing.
+  private ours = false
+  private dryAt = 0
+  private stalled = false
+  // Part of the call, which outlives a short gap in the room connection.
+  calling = false
+  // The room went on without waiting, so it has to hear again that this picture is still dry.
+  private repeat = false
   now = () => performance.timeOrigin + performance.now() + this.offset
+  get me() {
+    return this.state?.people.find((p) => p.id === this.id)
+  }
   constructor(
     public video: HTMLVideoElement,
-    public role: Role,
-    public changed: (s: State) => void,
-    public notify: (s: string) => void,
-    public online: (b: boolean) => void,
-    public notes: (n: Note[]) => void,
-    public latency: (ms: number) => void,
-    public preview: (value: 'off' | 'starting' | 'playing' | 'checked') => void,
+    public id: string,
+    public seat: Seat,
+    private on: Listener,
   ) {
     const s = this.socket
-    s.auth = (done) => done({ loaded: this.movie?.sample })
-    const ping = () => {
-      if (!s.connected) return
-      const start = performance.now()
-      s.timeout(3000).emit('time', (err: unknown, t: number) => {
-        if (err || !s.connected) return
-        const end = performance.now()
-        this.samples.push({ rtt: end - start, offset: t - performance.timeOrigin - (start + end) / 2 })
-        this.samples = this.samples.slice(-8)
-        this.latency(Math.round(end - start))
-        this.offset = this.samples.reduce((a, b) => (a.rtt < b.rtt ? a : b)).offset
-        if (this.samples.length === 1 && this.state?.clock.playing) this.apply()
-      })
-    }
+    s.auth = (done) => done({ protocol: PROTOCOL, loaded: this.movie?.sample, call: this.calling })
     s.on('connect', () => {
       clearTimeout(this.dropping)
       clearTimeout(this.retryConnection)
       this.connected = true
       this.lostAt = 0
-      if (this.warned) this.notify('')
-      this.warned = false
-      this.online(true)
-      this.samples = []
-      ping()
-      for (const delay of [220, 550, 1200]) window.setTimeout(ping, delay)
+      if (this.warned) on.notify('')
+      this.warned = this.stalled = false
+      on.online(true)
+      this.measure()
       if (this.movie) {
         s.emit('file', this.movie)
         if (this.unlocked) s.emit('ready', true)
-      }
+      } else if (this.loading) s.emit('checking', true)
+      if (this.held) s.emit('away', true)
     })
     s.on('disconnect', (reason) => {
       this.connected = false
       this.state = undefined
       this.cancelSkip()
-      this.online(false)
+      on.online(false)
       this.lostAt = Date.now()
       clearTimeout(this.start)
       this.dropping = window.setTimeout(() => this.freeze(), 3000)
-      if (reason === 'io server disconnect') {
-        this.over = true
-        this.freeze()
-        this.notes([])
-        this.notify(
-          (this.closing === 'ended'
-            ? 'Movie night has ended. Your movie file is still on this phone. Next time, '
-            : 'This link was replaced. To come back, ') + this.renew,
-        )
-      }
+      if (reason === 'io server disconnect') this.finish(this.farewell())
     })
     s.on('closed', (reason: Closing) => (this.closing = reason))
     s.on('connect_error', (err) => {
+      // The PC runs a newer UsFlix than this page.
+      if (err.message === 'update') return this.finish('UsFlix was updated. Reload this page to go on.')
       void this.checkRoom()
       if (!s.active) {
-        this.notify(err.message + ' Close the other tab if it is still open.')
+        if (err.message !== 'expired')
+          on.notify(err.message + ' Close the other tab if it is still open.')
         clearTimeout(this.retryConnection)
         this.retryConnection = window.setTimeout(() => {
-          if (!s.active) s.connect()
+          if (!s.active && !this.over) s.connect()
         }, 3500)
       }
     })
-    s.on('notes', this.notes)
+    s.on('notes', on.notes)
     s.on('state', (state: State) => {
-      const changed = state.clock.rev !== this.state?.clock.rev || !this.state?.seats[this.role].online
+      const changed = state.clock.rev !== this.state?.clock.rev || !this.me?.online
       this.state = state
       this.waiting = false
-      this.changed(state)
+      if (changed && state.clock.playing && this.stalled) {
+        this.repeat = true
+        this.dryAt = 0
+      }
+      // The room moved on to another movie, so this copy no longer counts.
+      if (this.unlocked && state.film && !fits(state.film, this.movie ?? null)) {
+        this.unlocked = false
+        this.freeze()
+        on.preview('off')
+      }
+      on.state(state)
       if (changed || (state.clock.playing && video.paused)) this.apply()
     })
+    s.on('source', (movie: { url: string; movie: Movie } | null) => {
+      if (this.seat !== 'pc' || this.source?.url === movie?.url) return
+      if (movie) void this.load(pcMovie(movie))
+      else this.unload()
+    })
     video.addEventListener('pause', this.onPause)
-    video.addEventListener('waiting', this.onWait)
-    video.addEventListener('playing', this.playing)
+    video.addEventListener('error', this.onError)
     document.addEventListener('visibilitychange', this.visibility)
-    this.timers.push(window.setInterval(ping, 8000), window.setInterval(this.correct, 750))
+    this.timers.push(window.setInterval(this.ping, 8000), window.setInterval(this.correct, 750))
     s.connect()
   }
-  private get renew() {
-    return this.role === 'host' ? 'scan the new QR code on the PC.' : 'ask your partner for a new link.'
+
+  // Connection
+  private ping = () => {
+    const s = this.socket
+    if (!s.connected) return
+    const start = performance.now()
+    s.timeout(3000).emit('time', (err: unknown, t: number) => {
+      if (err || !s.connected) return
+      const end = performance.now()
+      this.samples.push({ rtt: end - start, offset: t - performance.timeOrigin - (start + end) / 2 })
+      this.samples = this.samples.slice(-8)
+      this.on.latency(Math.round(end - start))
+      this.offset = this.samples.reduce((a, b) => (a.rtt < b.rtt ? a : b)).offset
+      if (this.samples.length === 1 && this.state?.clock.playing) this.apply()
+    })
   }
-  // A restarted server no longer knows this seat, so retrying would never succeed.
+  private measure() {
+    this.samples = []
+    this.ping()
+    for (const delay of [220, 550, 1200]) window.setTimeout(this.ping, delay)
+  }
+  private get back() {
+    return this.seat === 'guest'
+      ? 'ask the host for the invitation.'
+      : this.seat === 'pc'
+        ? 'open it from the UsFlix dashboard.'
+        : 'scan the phone code on the PC again.'
+  }
+  private farewell() {
+    if (this.closing === 'ended')
+      return 'Movie night has ended. Your movie file is still on this device.'
+    if (this.closing === 'removed') return 'The host removed this device from the room.'
+    return 'This device is no longer in the room. To come back, ' + this.back
+  }
+  private finish(message: string) {
+    clearTimeout(this.retryConnection)
+    this.over = true
+    this.socket.disconnect()
+    this.freeze()
+    this.on.notes([])
+    this.on.notify(message)
+  }
+  // A restarted server no longer knows this device, so retrying would never succeed.
   private async checkRoom() {
-    if (this.asking) return
+    if (this.asking || this.over) return
     this.asking = true
     try {
       const r = await fetch('/api/me', { signal: AbortSignal.timeout(5000) })
       // After the PC stops, the public address still answers with an error page of its own.
       if (!r.ok) throw Error()
-      if ((await r.json()).role === null) {
-        clearTimeout(this.retryConnection)
-        this.socket.disconnect()
-        this.freeze()
-        this.over = true
-        this.notify('This room has ended. To come back, ' + this.renew)
-      }
+      if ((await r.json()).status !== 'in')
+        this.finish('This room has ended. To come back, ' + this.back)
     } catch {
       if (this.lostAt && Date.now() - this.lostAt > 20000 && !this.warned && !this.connected) {
         this.warned = true
-        this.notify(
+        this.on.notify(
           'Still trying to reach the room. If this lasts, ' +
-            (this.role === 'host' ? 'check that UsFlix is running on the PC.' : this.renew),
+            (this.seat === 'guest' ? this.back : 'check that UsFlix is running on the PC.'),
         )
       }
     }
     this.asking = false
   }
+
+  // The movie file
+  async load(source: Source) {
+    this.clear()
+    this.loading = true
+    this.source = source
+    this.on.notify('')
+    this.on.source(source, true)
+    if (this.connected) this.socket.emit('checking', true)
+    try {
+      await metadata(this.video, source.url)
+      const movie = await source.identify(this.video.duration)
+      if (source !== this.source) return
+      this.movie = movie
+      this.loading = false
+      if (this.connected) this.socket.emit('file', movie)
+      this.on.source(source, false)
+    } catch {
+      if (source === this.source) this.broken()
+    }
+  }
+  // The same movie from another place. Nobody else notices, and this device catches up.
+  async swap(source: Source) {
+    const old = this.source
+    this.freeze()
+    this.source = source
+    old?.release()
+    try {
+      await metadata(this.video, source.url)
+      if (source !== this.source) return
+      this.apply()
+    } catch {
+      if (source === this.source) this.broken()
+    }
+  }
+  unload() {
+    this.clear()
+    this.video.removeAttribute('src')
+    this.video.load()
+    if (this.connected) this.socket.emit('file', null)
+    this.on.source(undefined, false)
+  }
+  private clear() {
+    clearTimeout(this.previewTimer)
+    clearTimeout(this.start)
+    this.on.preview('off')
+    this.freeze()
+    this.loading = false
+    this.unlocked = this.unplayable = false
+    this.movie = undefined
+    this.release()
+    this.source?.release()
+    this.source = undefined
+  }
+  private broken() {
+    this.unload()
+    this.on.notify(
+      this.seat === 'pc'
+        ? 'This PC cannot play the movie. Choose an MP4 with H.264 video and AAC sound on the dashboard.'
+        : UNPLAYABLE,
+    )
+  }
+  // For example a memory card taken out in the middle of the movie.
+  private onError = () => {
+    if (this.movie) this.broken()
+  }
+
+  // Following the group
   private freeze() {
     this.attempt++
-    this.video.pause()
+    if (!this.video.paused) {
+      this.ours = true
+      this.video.pause()
+    }
     this.video.playbackRate = 1
   }
-  private onWait = () => {
-    clearTimeout(this.stalling)
-    this.stalling = window.setTimeout(() => {
-      if (this.video.readyState < 3 && this.state?.clock.playing) this.blocked()
-    }, 3500)
+  private hold() {
+    if (this.held || !this.unlocked) return
+    this.held = true
+    clearTimeout(this.start)
+    this.freeze()
+    this.on.held(true)
+    if (this.connected) this.socket.emit('away', true)
   }
-  private playing = () => clearTimeout(this.stalling)
+  private release() {
+    if (!this.held) return
+    this.held = false
+    this.on.held(false)
+    if (this.connected) this.socket.emit('away', false)
+  }
+  // Runs inside a tap when the browser wants one before it plays sound again.
+  rejoin() {
+    this.release()
+    this.apply()
+  }
   private visibility = () => {
-    if (document.hidden && this.state?.clock.playing) this.command('pause')
-    else if (!document.hidden) this.apply()
+    // A phone stops the movie in the background. A PC goes on playing behind another window.
+    if (!document.hidden) this.rejoin()
+    else if (touch() && !document.pictureInPictureElement) this.hold()
   }
+  // A call, headphones or the system stopped only this device, so nobody else has to stop.
   private onPause = () => {
-    if (
-      this.video.paused &&
-      !this.video.ended &&
-      this.state?.clock.playing &&
-      this.connected &&
-      this.unlocked
-    )
-      this.command('pause')
-  }
-  // Quick taps add up to one jump. Sent one by one, all but the first would reach the
-  // server with an outdated revision on a slow connection and be ignored.
-  skip(seconds: number) {
-    if (!this.connected || !this.state) return
-    const end = Math.min(
-      this.state.seats.host.file?.duration ?? 0,
-      this.state.seats.guest.file?.duration ?? 0,
-    )
-    this.target = Math.max(0, Math.min((this.target ?? this.video.currentTime) + seconds, end))
-    clearTimeout(this.skipping)
-    this.skipping = window.setTimeout(this.sendSkip, 300)
-  }
-  private sendSkip = () => {
-    if (this.waiting) {
-      this.skipping = window.setTimeout(this.sendSkip, 100)
+    if (this.ours) {
+      this.ours = false
       return
     }
-    if (this.target !== undefined) this.command('seek', this.target)
-    this.target = undefined
+    if (this.video.paused && !this.video.ended && this.state?.clock.playing && this.connected)
+      this.hold()
   }
-  private cancelSkip() {
-    clearTimeout(this.skipping)
-    this.target = undefined
-    this.waiting = false
-  }
-  command(action: Command['action'], pos?: number) {
-    if (!this.connected || !this.state) return
-    if (action === 'seek') this.cancelSkip()
-    this.waiting = true
-    this.socket.emit('command', { action, pos, rev: this.state.clock.rev })
-  }
-  private blocked() {
-    clearTimeout(this.previewTimer)
-    this.preview('off')
-    this.unlocked = false
-    this.freeze()
-    this.notify('Playback paused. Check the picture and sound to continue.')
-    if (this.connected) this.socket.emit('ready', false)
-  }
-  reset() {
-    clearTimeout(this.previewTimer)
-    this.preview('off')
-    this.unlocked = false
-    this.unplayable = false
-    this.movie = undefined
-    this.freeze()
-    clearTimeout(this.start)
-    if (this.connected) this.socket.emit('checking', false)
-  }
-  // This call must begin directly inside a tap handler on iOS.
-  async testSound() {
-    const file = this.movie
-    if (!file) return
-    clearTimeout(this.previewTimer)
-    this.unplayable = false
-    this.notify('')
-    const attempt = ++this.attempt
-    this.preview('starting')
-    this.previewTimer = window.setTimeout(() => this.blocked(), 10000)
-    try {
-      this.video.muted = false
-      this.video.currentTime = Math.min(file.duration * 0.1, 30)
-      await this.video.play()
-      if (file !== this.movie || this.unlocked || attempt !== this.attempt) return
-      clearTimeout(this.previewTimer)
-      this.preview('playing')
-      this.previewTimer = window.setTimeout(() => {
-        this.warnMissing()
-        this.previewTimer = window.setTimeout(() => this.finishPreview(), 3500)
-      }, 1500)
-    } catch {
-      if (file === this.movie && !this.unlocked && attempt === this.attempt) this.blocked()
-    }
-  }
-  // Browsers can play one half of a file and stay silent about the other.
-  private warnMissing() {
-    const v = this.video as HTMLVideoElement & {
-      webkitAudioDecodedByteCount?: number
-      audioTracks?: { length: number }
-    }
-    const advice = ' on this phone. You both need an MP4 with H.264 video and AAC sound.'
-    const silent = v.webkitAudioDecodedByteCount === 0 || v.audioTracks?.length === 0
-    this.unplayable = !v.videoHeight || silent
-    if (this.unplayable)
-      this.notify((v.videoHeight ? 'No sound is playing' : 'No picture is showing') + advice)
-  }
-  finishPreview() {
-    this.attempt++
-    clearTimeout(this.previewTimer)
-    this.video.pause()
-    this.video.currentTime = this.state?.clock.pos || 0
-    this.preview('checked')
-  }
-  confirm() {
-    if (!this.connected || !this.movie) return
-    this.finishPreview()
-    this.unlocked = true
-    this.notify('')
-    this.socket.emit('ready', true)
+  resync() {
+    this.measure()
+    this.apply()
   }
   private apply() {
     clearTimeout(this.start)
     const c = this.state?.clock,
       v = this.video
-    if (!c || !this.connected || !this.unlocked || !this.movie) return
+    if (!c || !this.connected || !this.unlocked || !this.movie || this.held) return
     this.late = 0
     if (!c.playing) {
       this.freeze()
@@ -307,14 +337,15 @@ export class Player {
       return
     }
     const run = () => {
-      if (!this.unlocked || !this.connected) return
+      if (!this.unlocked || !this.connected || this.held) return
       const target = position(c, this.now())
       if (Math.abs(target - v.currentTime) > 0.06) v.currentTime = target
-      v.playbackRate = 1
+      v.playbackRate = c.speed
       const id = ++this.attempt
+      this.ours = false
       if (v.paused)
         v.play().catch(() => {
-          if (id === this.attempt) this.blocked()
+          if (id === this.attempt) this.hold()
         })
     }
     const delay = c.at - this.now()
@@ -326,43 +357,157 @@ export class Player {
   private correct = () => {
     const c = this.state?.clock,
       v = this.video
-    if (
-      !c?.playing ||
-      !this.connected ||
-      !this.unlocked ||
-      v.seeking ||
-      v.ended ||
-      v.paused ||
-      v.readyState < 3 ||
-      this.now() < c.at
-    )
-      return
+    if (!c || !this.connected || !this.unlocked || this.held) return
+    this.watchSupply(c.playing && this.now() > c.at)
+    if (!c.playing || v.seeking || v.ended || v.paused || v.readyState < 3 || this.now() < c.at) return
     const target = position(c, this.now()),
       d = target - v.currentTime
     if (Math.abs(d) > 0.5) {
-      v.playbackRate = 1
+      v.playbackRate = c.speed
       v.currentTime = target
       this.late = 0
     } else {
       this.late = Math.abs(d) < 0.1 ? 0 : this.late + 1
-      const rate = this.late >= 2 ? rateFor(d) : 1
+      const rate = this.late >= 2 ? rateFor(d, c.speed) : c.speed
       if (v.playbackRate !== rate) v.playbackRate = rate
     }
+  }
+  // Tells the room when the picture runs dry, and when it is back.
+  private watchSupply(playing: boolean) {
+    const dry = this.video.readyState < 3 && !this.video.ended
+    if (!dry) {
+      this.dryAt = 0
+      if (this.stalled) this.socket.emit('stall', false)
+      this.stalled = false
+    } else if (playing && (!this.stalled || this.repeat)) {
+      this.dryAt ||= performance.now()
+      if (performance.now() - this.dryAt < 1400) return
+      this.repeat = false
+      this.stalled = true
+      this.socket.emit('stall', true)
+    }
+  }
+
+  // Shared controls
+  async command(action: Command['action'], more: Partial<Command> = {}, again = true): Promise<Outcome> {
+    const { state } = this
+    if (!this.connected || !state?.film) return { error: 'unready' }
+    if (action === 'seek') this.cancelSkip()
+    this.waiting = true
+    const cmd: Command = { ...more, action, rev: state.clock.rev, film: state.film.version }
+    const outcome: Outcome = await this.socket
+      .timeout(5000)
+      .emitWithAck('command', cmd)
+      .catch(() => ({ error: 'stale' }))
+    this.waiting = false
+    // Two people pressed at the same moment. The newest state arrived first, so try once more.
+    const wanted = action === 'seek' || (action === 'pause' && this.state?.clock.playing)
+    if (again && wanted && 'error' in outcome && outcome.error === 'stale')
+      return this.command(action, more, false)
+    return outcome
+  }
+  get controls() {
+    return !!this.state && !!this.me && mayControl(this.state, this.me)
+  }
+  // Quick taps add up to one jump. Sent one by one, all but the first would reach the
+  // server with an outdated revision on a slow connection and be ignored.
+  skip(seconds: number) {
+    if (!this.connected || !this.state?.film || !this.controls) return
+    const { clock, film } = this.state
+    const from = this.target ?? position(clock, this.now())
+    this.target = Math.max(0, Math.min(from + seconds, film.duration))
+    clearTimeout(this.skipping)
+    this.skipping = window.setTimeout(this.sendSkip, 300)
+  }
+  private sendSkip = () => {
+    if (this.waiting) {
+      this.skipping = window.setTimeout(this.sendSkip, 100)
+      return
+    }
+    if (this.target !== undefined) void this.command('seek', { pos: this.target })
+    this.target = undefined
+  }
+  private cancelSkip() {
+    clearTimeout(this.skipping)
+    this.target = undefined
+    this.waiting = false
+  }
+
+  // Picture and sound check
+  private blocked() {
+    clearTimeout(this.previewTimer)
+    this.on.preview('off')
+    this.freeze()
+    this.on.notify('The preview did not start. Tap the button once more, or choose another file.')
+  }
+  // This call must begin directly inside a tap handler on iOS.
+  async testSound() {
+    const { movie } = this
+    if (!movie) return
+    clearTimeout(this.previewTimer)
+    this.unplayable = false
+    this.on.notify('')
+    const attempt = ++this.attempt
+    const current = () => movie === this.movie && !this.unlocked && attempt === this.attempt
+    this.on.preview('starting')
+    // A scene that is not here yet needs a moment to arrive.
+    this.previewTimer = window.setTimeout(() => this.blocked(), this.source?.stream ? 30000 : 10000)
+    try {
+      this.video.muted = false
+      this.video.currentTime = this.source?.stream
+        ? this.state?.clock.pos || 0
+        : Math.min(movie.duration * 0.1, 30)
+      await this.video.play()
+      if (!current()) return
+      clearTimeout(this.previewTimer)
+      this.on.preview('playing')
+      this.previewTimer = window.setTimeout(() => {
+        this.warnMissing()
+        this.previewTimer = window.setTimeout(() => this.finishPreview(), 3500)
+      }, 1500)
+    } catch {
+      if (current()) this.blocked()
+    }
+  }
+  // Browsers can play one half of a file and stay silent about the other.
+  private warnMissing() {
+    const v = this.video as HTMLVideoElement & {
+      webkitAudioDecodedByteCount?: number
+      audioTracks?: { length: number }
+    }
+    const silent = v.webkitAudioDecodedByteCount === 0 || v.audioTracks?.length === 0
+    this.unplayable = !v.videoHeight || silent
+    if (this.unplayable)
+      this.on.notify(
+        (v.videoHeight ? 'No sound is playing' : 'No picture is showing') +
+          ' on this device. The movie should be an MP4 with H.264 video and AAC sound.',
+      )
+  }
+  finishPreview() {
+    clearTimeout(this.previewTimer)
+    this.freeze()
+    this.video.currentTime = this.state?.clock.pos || 0
+    this.on.preview('checked')
+  }
+  confirm() {
+    if (!this.connected || !this.movie) return
+    this.finishPreview()
+    this.unlocked = true
+    this.on.notify('')
+    this.socket.emit('ready', true)
   }
   close() {
     this.socket.removeAllListeners()
     this.socket.disconnect()
     this.timers.forEach((n) => clearInterval(n))
     this.cancelSkip()
-    clearTimeout(this.start)
-    clearTimeout(this.dropping)
-    clearTimeout(this.stalling)
-    clearTimeout(this.previewTimer)
-    clearTimeout(this.retryConnection)
+    for (const timer of [this.start, this.dropping, this.previewTimer, this.retryConnection])
+      clearTimeout(timer)
     this.video.removeEventListener('pause', this.onPause)
-    this.video.removeEventListener('waiting', this.onWait)
-    this.video.removeEventListener('playing', this.playing)
+    this.video.removeEventListener('error', this.onError)
     document.removeEventListener('visibilitychange', this.visibility)
     this.freeze()
+    this.source?.release()
+    this.source = undefined
   }
 }

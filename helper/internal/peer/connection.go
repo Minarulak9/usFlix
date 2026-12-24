@@ -13,12 +13,14 @@ import (
 
 type connection struct {
 	id, kind string
-	host     *Host
-	movie    *movie
-	started  time.Time
-	ctx      context.Context
-	cancel   context.CancelFunc
-	once     sync.Once
+	// The movie to send, or the person in the call.
+	about   string
+	host    *Host
+	movie   *movie
+	started time.Time
+	ctx     context.Context
+	cancel  context.CancelFunc
+	once    sync.Once
 
 	mu     sync.Mutex
 	pc     *webrtc.PeerConnection
@@ -43,7 +45,8 @@ func (c *connection) answer(ctx context.Context, sdp string) (string, error) {
 	if c.kind == "movie" {
 		pc.OnDataChannel(c.serve)
 	} else {
-		c.call = newCall(pc)
+		c.call = newCall(c.host.group, c.about, pc)
+		pc.OnDataChannel(c.call.serve)
 	}
 	offer := webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: sdp}
 	if err := pc.SetRemoteDescription(offer); err != nil {
@@ -89,6 +92,9 @@ func (c *connection) expire() {
 func (c *connection) stateChanged(state webrtc.PeerConnectionState) {
 	switch state {
 	case webrtc.PeerConnectionStateConnected:
+		if c.call != nil && c.ctx.Err() == nil {
+			c.host.group.join(c.call)
+		}
 		event := Event{
 			Name: "state", Peer: c.id, Kind: c.kind, State: "connected",
 			SetupMS: time.Since(c.started).Milliseconds(),
@@ -192,6 +198,9 @@ func (c *connection) close(state string) {
 		c.mu.Lock()
 		pc, sender, call := c.pc, c.sender, c.call
 		c.mu.Unlock()
+		if call != nil {
+			c.host.group.leave(call)
+		}
 		if pc != nil {
 			_ = pc.GracefulClose()
 		}

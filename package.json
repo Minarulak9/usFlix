@@ -7,13 +7,10 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "build": "tsc && vite build client --outDir ../dist/site --emptyOutDir",
+    "build": "tsc && vite build client --outDir ../dist/site --emptyOutDir && vite build desk --outDir ../dist/desk --emptyOutDir",
     "start": "node dist/server/main.js",
     "test": "npm run build && node --test tests/*.test.mjs",
-    "lab": "node lab/server.ts",
-    "lab:build": "node lab/build.mjs",
-    "lab:check": "tsc -p lab/tsconfig.json && node --test lab/tests/*.test.ts",
-    "lab:browser": "playwright test -c lab/playwright.config.ts",
+    "helper": "node tools/build-helper.mjs",
     "test:phones": "npm run build && playwright test"
   },
   "dependencies": {

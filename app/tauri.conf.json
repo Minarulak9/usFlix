@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "UsFlix",
+  "version": "../package.json",
+  "identifier": "app.usflix.desktop",
+  "build": { "frontendDist": "page" },
+  "app": { "windows": [], "security": { "csp": "default-src 'none'; style-src 'unsafe-inline'", "capabilities": [] } },
+  "bundle": {
+    "active": false,
+    "publisher": "Minarul Hoque",
+    "copyright": "© 2026 Minarul Hoque",
+    "icon": ["icons/32x32.png", "icons/icon.png", "icons/icon.ico"]
+  }
+}

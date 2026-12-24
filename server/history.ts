@@ -1,7 +1,8 @@
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
-import { position, type State } from '../shared/room.js'
-import type { Place } from '../shared/desk.js'
+import { dirname } from 'node:path'
+import { position, type State } from '../shared/room.ts'
+import type { Place } from '../shared/desk.ts'
 
 // A full or broken disk must not end the movie for everybody. What cannot be written is skipped,
 // and the dashboard says so until writing works again.
@@ -22,7 +23,7 @@ export function attempt(write: () => unknown) {
 export class History {
   readonly db: DatabaseSync
   constructor(path = 'data/playback.sqlite') {
-    if (path !== ':memory:') mkdirSync('data', { recursive: true })
+    if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
     this.db = new DatabaseSync(path)
     this.db.exec('CREATE TABLE IF NOT EXISTS progress (movie TEXT PRIMARY KEY, seconds REAL NOT NULL)')
     this.db.exec('CREATE TABLE IF NOT EXISTS profile (name TEXT PRIMARY KEY, value TEXT NOT NULL)')

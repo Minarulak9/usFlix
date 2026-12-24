@@ -25,10 +25,16 @@ export const alreadyRunning = (desk: string) =>
     req.on('timeout', () => req.destroy())
     req.on('error', () => done(false))
   })
+const windows = () => process.env.SystemRoot || 'C:\\Windows'
+// Shows a folder in File Explorer.
+export function openFolder(path: string) {
+  if (process.platform !== 'win32' || process.env.USFLIX_OPEN === '0') return
+  spawn(join(windows(), 'explorer.exe'), [path], { stdio: 'ignore' }).on('error', () => {})
+}
 export function openBrowser(url: string) {
   if (process.platform !== 'win32' || process.env.USFLIX_OPEN === '0') return
   // The full path, because Windows would otherwise look in the current folder first.
-  const program = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'rundll32.exe')
+  const program = join(windows(), 'System32', 'rundll32.exe')
   spawn(program, ['url.dll,FileProtocolHandler', url], {
     stdio: 'ignore',
     windowsHide: true,

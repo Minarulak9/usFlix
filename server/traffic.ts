@@ -66,6 +66,15 @@ export class Traffic {
     this.room.bytes += bytes
     this.room.requests += requests
   }
+  // Another UsFlix folder brought its own count.
+  refresh() {
+    const { bytes, requests } = this.total
+    this.read()
+    this.total = {
+      bytes: Math.max(bytes, this.total.bytes),
+      requests: Math.max(requests, this.total.requests),
+    }
+  }
   // A new room, with the same month.
   begin() {
     this.measure()

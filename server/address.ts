@@ -22,6 +22,16 @@ export function readKey() {
     return ''
   }
 }
+// The key of an older UsFlix folder, which stays exactly as it is.
+export function readOldKey(path: string) {
+  try {
+    const text = readFileSync(path, 'utf8').trim()
+    const key = text.startsWith(SEALED) ? unsealSync(text.slice(SEALED.length)) : text
+    return key && looksLikeKey(key) ? key : ''
+  } catch {
+    return ''
+  }
+}
 export function saveKey(text: string) {
   if (!text) return rmSync(file, { force: true })
   mkdirSync(dirname(file), { recursive: true })

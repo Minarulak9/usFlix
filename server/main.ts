@@ -1,7 +1,8 @@
 import express, { type Response } from 'express'
 import { createServer, type IncomingMessage } from 'node:http'
 import { randomBytes } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import QRCode from 'qrcode'
 import { Server, type Socket } from 'socket.io'
 import { Access, Allowance, cleanName, Pace, type Member } from './access.js'
@@ -21,8 +22,10 @@ import { canPick, hasHelper, pickMovie } from './native.js'
 import { Engine } from './helper.js'
 import { Call } from './call.js'
 import { callUpload, MOST_AT_ONCE, Share, speedLimits } from './share.js'
-import { looksLikeKey, readKey, saveKey } from './address.js'
-import { alreadyRunning, bind, openBrowser } from './startup.js'
+import { bring, BringError, oldFolder } from './bring.js'
+import { obey, owned, tell } from './owner.js'
+import { looksLikeKey, readKey, readOldKey, saveKey } from './address.js'
+import { alreadyRunning, bind, openBrowser, openFolder } from './startup.js'
 import {
   active,
   CAPACITY,
@@ -71,7 +74,12 @@ for (const [server, wanted] of [
   process.exit(1)
 }
 // Everything below runs without waiting, so no request arrives before its route exists.
-const history = new History(process.env.USFLIX_DB)
+const places = {
+  database: process.env.USFLIX_DB || 'data/playback.sqlite',
+  gifs: process.env.USFLIX_GIFS || 'media/gifs',
+  photos: process.env.USFLIX_SURPRISES || 'media/surprises',
+}
+const history = new History(places.database)
 const traffic = new Traffic(history.db),
   journal = new Diagnostics(),
   pace = new Pace()
@@ -108,7 +116,7 @@ const call = new Call(engine, () => {
 const health = new Map<string, Health>()
 const sockets = new Map<string, Socket>()
 const clips = new Map<string, { meta: Note; bytes: Buffer }>()
-const gifs = new Gifs(process.env.USFLIX_GIFS)
+const gifs = new Gifs(places.gifs)
 const chat = new Chat((id) => extras.on && gifs.has(id))
 const newExtras = () =>
   new Extras(() => {
@@ -116,7 +124,7 @@ const newExtras = () =>
     publish()
   })
 let extras = newExtras()
-const surprises: Surprises = new Surprises(history.db, process.env.USFLIX_SURPRISES, () => tellHost())
+const surprises: Surprises = new Surprises(history.db, places.photos, () => tellHost())
 
 // Addressed to the host's own devices. Nothing about plans is ever broadcast.
 function tellHost() {
@@ -837,6 +845,7 @@ consoleApp.get('/room', async (_, res: Response) => {
   const link = base + '/#' + access.invite.token,
     phone = pairing ? base + '/#' + HOST_LINK + pairing.token : ''
   const view: DeskView = {
+    app: owned,
     ...{
       version,
       remote: online.remote,
@@ -1070,6 +1079,43 @@ consoleApp.post('/pc', json, (req, res) => {
     link: local + '/#' + HOST_LINK + access.pair('pc', req.body?.remote === true),
   })
 })
+consoleApp.post('/pc/open', (_, res) => {
+  const link = local + '/#' + HOST_LINK + access.pair('pc', false)
+  if (owned) tell({ ev: 'open', text: link })
+  else openBrowser(link)
+  res.sendStatus(204)
+})
+consoleApp.post('/gifs/open', (_, res) => {
+  mkdirSync(places.gifs, { recursive: true })
+  if (owned) tell({ ev: 'gifs' })
+  else openFolder(resolve(places.gifs))
+  res.sendStatus(204)
+})
+consoleApp.post('/bring', express.json({ limit: 70000 }), (req, res) => {
+  const { path, key: withKey } = req.body ?? {}
+  if (typeof path !== 'string' || !path.trim() || typeof withKey !== 'boolean')
+    return problem(res, 'missing')
+  if (room.state.clock.started || online.running) return problem(res, 'playing', 409)
+  const from = path.trim().replace(/^"(.*)"$/, '$1')
+  try {
+    traffic.save()
+    const brought = bring(from, { history, surprises, ...places })
+    traffic.refresh()
+    hostName = history.name() || hostName
+    if (withKey && !ngrokKey) {
+      const old = readOldKey(join(oldFolder(from), 'data', 'ngrok.key'))
+      if (old) {
+        saveKey(old)
+        ngrokKey = old
+        brought.key = true
+      }
+    }
+    publish()
+    res.json(brought)
+  } catch (err) {
+    problem(res, err instanceof BringError ? err.code : 'failed')
+  }
+})
 consoleApp.post('/phone', (_, res) => {
   access.pair('phone')
   res.sendStatus(204)
@@ -1108,12 +1154,14 @@ consoleApp.post('/action/:cmd', (req, res) => {
     if (!ngrokKey) return problem(res, 'key', 409)
     void online.connect(ngrokKey)
   } else if (action === 'end') endRoom()
-  else if (action === 'quit') {
-    endRoom()
-    setTimeout(() => process.exit(0), 400)
-  } else return problem(res, 'invalid')
+  else if (action === 'quit') quit()
+  else return problem(res, 'invalid')
   res.sendStatus(204)
 })
+function quit() {
+  endRoom()
+  setTimeout(() => process.exit(0), 400)
+}
 consoleApp.use(express.static(inside('dist/desk')))
 // Without these, Express answers with a stack trace that names folders on this PC.
 for (const site of [app, consoleApp])
@@ -1125,6 +1173,27 @@ for (const site of [app, consoleApp])
 console.log('UsFlix is running. Dashboard   ' + desk)
 console.log('Keep this window open during the movie. End the room on the dashboard when finished.')
 if (process.argv.includes('--open')) openBrowser(desk)
+tell({ ev: 'ready', desk, room: local })
+obey(
+  (wish) => {
+    // The link is of use to others only while the room is open.
+    if (wish === 'link')
+      tell({ ev: 'link', text: online.remote && online.remote + '/#' + access.invite.token })
+    else if (wish === 'pin') tell({ ev: 'pin', text: online.remote && access.pin })
+    else if (wish === 'pause') {
+      stopSharing()
+      publish()
+    } else if (wish === 'end') endRoom()
+    else quit()
+  },
+  () => ({
+    open: online.running,
+    people: room.state.people.filter((p) => p.online).length,
+    copies: share.routes().filter((r) => r.connected).length,
+    sharing: share.on,
+    watching: room.state.clock.playing,
+  }),
+)
 // The public address lives inside this process, so it closes with it, even after a crash.
 process.on('exit', () => {
   history.save(room.state)

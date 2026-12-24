@@ -74,7 +74,11 @@ function Board({ view }: { view: DeskView }) {
         </div>
       </main>
       <footer>
-        <p>Keep this PC awake and UsFlix open while you watch.</p>
+        <p>
+          {view.app
+            ? 'You can close this window while you watch. UsFlix stays next to the clock.'
+            : 'Keep this PC awake and UsFlix open while you watch.'}
+        </p>
         <Button look="plain" run={() => open('about')}>
           About UsFlix
         </Button>
@@ -98,7 +102,7 @@ const Message = ({ title, text }: { title: string; text: string }) => (
 )
 function App() {
   const { view, lost, closed, notice } = useDesk()
-  if (closed) return <Message title="Good night" text="UsFlix is closed. You can close this tab now." />
+  if (closed) return <Message title="Good night" text="UsFlix is closed." />
   if (lost)
     return (
       <Message

@@ -83,6 +83,10 @@ The ngrok connection is part of the installed packages, so there is no separate 
 - Surprises and their photos are stored on this PC, in `data/playback.sqlite` and `media/surprises/`, until you delete them, or until the room ends after delivery. Photos are resized on your phone, which also removes their location data. Your originals are not changed.
 - If a movie fails to play, check both image and sound in a short compatible MP4 first. The app does not convert movies or open protected offline downloads from streaming apps.
 
+### Windows app (test version)
+
+`npm.cmd run app` puts a Windows app together in `dist\app\UsFlix`. It needs [Rust](https://rustup.rs) and the Visual C++ build tools. The finished folder runs on its own with `UsFlix.exe`, without Node, Go or Rust. There is no installer yet, and the app is not signed.
+
 ### Verification
 
 `npm.cmd test` builds the project and tests access, group timing, the movie file, chat delivery, GIF checks, and the timing and secrecy of surprises. It also rehearses two complete movie nights with a restart between them, using a stand-in for ngrok so nothing becomes public. To run the browser tests, install desktop Chrome and point to a local H.264 test MP4 with AAC sound of about one minute.
@@ -126,6 +130,7 @@ The [ready screen](design/phase-2/ready.png), [landscape controls](design/phase-
 | `desk/` | The host's dashboard, shown only on this PC |
 | `server/` | Room access, group timing, movie file, messages and surprises |
 | `shared/` | Types and rules that the pages and the server agree on |
+| `app/` | The Windows window and the icon next to the clock, written in Rust |
 | `helper/` | Movie sending, calls, Windows file window and key protection, written in Go |
 | `lab/` | [Phase 1 results](lab/RESULTS.md) and the installer prototype |
 | `design/` | [Landscape player](design/UsFlix-Player.png), [mobile screens](design/UsFlix-Mobile.png) and generation prompts |

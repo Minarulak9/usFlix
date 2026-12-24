@@ -43,7 +43,11 @@ export type Usage = {
   level: '' | 'near' | 'high' | 'over'
   room: { bytes: number; requests: number }
 }
+// What came from an older UsFlix folder.
+export type Brought = { places: number; surprises: number; gifs: number; key: boolean }
 export type DeskView = {
+  // Shown in the window of the Windows app, not in a browser.
+  app: boolean
   version: string
   remote: string
   running: boolean
@@ -108,6 +112,9 @@ export type DeskView = {
    /pin                            new PIN only
    /people/:id/admit | refuse | remove
    /pc {remote?}                   200 {link}, opens the host's own view on this PC
+   /pc/open                        the same in the browser of this PC, for the Windows app
+   /gifs/open                      shows the GIF folder
+   /bring {path, key}              200 Brought, 400 {error: 'missing' | 'same' | 'failed'}, 409 {error: 'playing'}
    /phone                          new single-use code for the host's phone
    /command {action, pos?, speed?, partial?, rev}   200 Outcome
    /places/clear                   forgets every saved position

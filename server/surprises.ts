@@ -3,8 +3,8 @@ import { mkdirSync } from 'node:fs'
 import { readFile, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
-import { attempt } from './history.js'
-import { giftLimits, kinds, type Gift, type Surprise } from '../shared/room.js'
+import { attempt } from './history.ts'
+import { giftLimits, kinds, type Gift, type Surprise } from '../shared/room.ts'
 
 const MAX_ITEMS = 30,
   MAX_PHOTOS = 60
@@ -257,6 +257,34 @@ export class Surprises {
       this.store({ ...item, status: 'draft' })
     }
     this.changed()
+  }
+  // Plans from an older UsFlix, as drafts. They count only after done(), once everything is written.
+  adopt(rows: any[], photo: (id: unknown) => string | null) {
+    const fresh: Surprise[] = []
+    for (const row of rows) {
+      if (this.items.size + fresh.length >= MAX_ITEMS) break
+      if (this.items.has(row.id) || row.status === 'received' || !kinds.includes(row.kind)) continue
+      const kept = row.photo ? photo(row.photo) : null
+      if (row.kind === 'photo' && !kept) continue
+      fresh.push({
+        ...{ id: String(row.id), kind: row.kind, text: String(row.text), status: 'draft' },
+        ...(kept ? { photo: kept } : {}),
+        at: typeof row.at === 'number' ? row.at : null,
+      })
+    }
+    for (const s of fresh) {
+      this.db
+        .prepare('INSERT INTO surprises VALUES (?,?,?,?,?,?)')
+        .run(s.id, s.kind, s.text, s.photo ?? null, s.at, s.status)
+      if (s.photo) this.db.prepare('INSERT OR IGNORE INTO photos VALUES (?,?)').run(s.photo, Date.now())
+    }
+    return {
+      count: fresh.length,
+      done: () => {
+        for (const s of fresh) this.items.set(s.id, s)
+        if (fresh.length) this.changed()
+      },
+    }
   }
   expire() {
     this.retire()

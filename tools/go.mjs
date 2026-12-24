@@ -1,13 +1,16 @@
 // Finds the portable Go toolchain and builds the UsFlix helper with it.
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 export const tools = process.env.USFLIX_TOOLS ?? join(homedir(), 'usflix-tools')
 const root = join(tools, 'go', 'go'),
-  go = join(root, 'bin', 'go.exe')
-export const hasGo = () => existsSync(go)
+  own = join(root, 'bin', 'go.exe'),
+  portable = existsSync(own),
+  // Without the portable toolchain, an installed Go does as well.
+  go = portable ? own : 'go'
+export const hasGo = () => portable || spawnSync('go', ['version']).status === 0
 
 export function buildHelper(out) {
   execFileSync(
@@ -18,10 +21,16 @@ export function buildHelper(out) {
       stdio: 'inherit',
       env: {
         ...process.env,
-        GOROOT: root,
-        GOPATH: join(tools, 'gopath'),
-        GOCACHE: join(tools, 'gocache'),
-        GOTOOLCHAIN: 'local',
+        ...(portable
+          ? {
+              GOROOT: root,
+              GOPATH: join(tools, 'gopath'),
+              GOCACHE: join(tools, 'gocache'),
+              GOTOOLCHAIN: 'local',
+            }
+          : {}),
+        // Also when the app is put together on another system.
+        ...{ GOOS: 'windows', GOARCH: 'amd64' },
         CGO_ENABLED: '0',
       },
     },

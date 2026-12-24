@@ -11,7 +11,8 @@
     "start": "node dist/server/main.js",
     "test": "npm run build && node --test tests/*.test.mjs",
     "helper": "node tools/build-helper.mjs",
-    "test:phones": "npm run build && playwright test"
+    "test:phones": "npm run build && playwright test",
+    "app": "npm run build && npm run helper && node tools/build-app.mjs"
   },
   "dependencies": {
     "@ngrok/ngrok": "^1.8.1",

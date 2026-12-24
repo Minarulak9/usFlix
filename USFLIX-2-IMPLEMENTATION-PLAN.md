@@ -403,6 +403,12 @@ Security checks belong in every earlier phase. Use this phase to test the comple
 
 **Output.** One Windows x64 setup executable, proposed name **UsFlix-Setup.exe**, installing a normal app with a tray icon. A single installer can contain multiple private runtime components.
 
+**Built so far, not yet run on Windows (December 24, 2026).** The app window, the icon next to the clock, one running copy, personal files in the Windows user folder, bringing over an older folder, and one command that puts the app together. **Next:** the first test on a real PC, then the installer. The boxes below stay open until that test.
+
+- The host's movie opens in the normal browser instead of the app window. Closing the window therefore never interrupts playback, a call or a camera, and no extra question is needed.
+- If another program uses the usual ports, the app takes two free ones.
+- **Pause downloads** withdraws the permission. Devices keep what they have and go on after it is turned on again.
+
 ### Approved Windows installer design
 
 Use the [five-screen mockup and artwork map](design/installer-preview/INSTALLER-MOCKUP.md) as the visual reference. Open the [interactive offline preview](design/installer-preview/UsFlix-Setup.html) to review the flow. Apply this design to the actual installer, from the first setup screen through completion.

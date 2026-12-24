@@ -14,3 +14,5 @@ dist/
 *.avi
 .DS_Store
 Thumbs.db
+/app/target/
+/app/gen/

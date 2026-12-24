@@ -80,9 +80,7 @@ function PathDialog({ close }: { close: () => void }) {
   )
 }
 
-const Waiting = () => (
-  <p role="status">Look for the Windows file window. It may be behind this browser.</p>
-)
+const Waiting = () => <p role="status">Look for the Windows file window. It may be behind this one.</p>
 
 export function EmptyMovie({ view, choose, picking }: { view: DeskView } & Omit<Choose, 'path'>) {
   return (

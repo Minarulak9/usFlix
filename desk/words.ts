@@ -15,7 +15,7 @@ const problems: Record<string, string> = {
   gone: 'That person is no longer here.',
   key: 'Save your ngrok key first.',
   running: 'End the room first. Then you can change the key.',
-  playing: 'End the room first. Then you can clear the list.',
+  playing: 'End the room first.',
 }
 export const explain = (error: string) => problems[error] ?? 'That did not work. Please try again.'
 

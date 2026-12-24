@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { About as Credits } from '../client/About'
-import { FREE, type DeskView } from '../shared/desk'
+import { FREE, type Brought, type DeskView } from '../shared/desk'
 import { NAME_LIMIT } from '../shared/room'
 import { KeyForm } from './Invite'
 import { Button, Copy, Dialog } from './parts'
@@ -86,11 +86,19 @@ export function Settings({
           {gifs.ready
             ? gifs.ready + (gifs.ready === 1 ? ' GIF is' : ' GIFs are') + ' ready to share.'
             : 'There are no GIFs yet.'}{' '}
-          Put .gif files into the folder media/gifs inside the UsFlix folder.
+          {view.app
+            ? 'Put .gif files into the GIF folder.'
+            : 'Put .gif files into the folder media/gifs inside the UsFlix folder.'}
         </p>
+        {view.app && (
+          <div className="actions">
+            <Button run={() => act('/gifs/open')}>Open the GIF folder</Button>
+          </div>
+        )}
         {gifs.skipped.length > 0 && <p className="problem">Not usable: {gifs.skipped.join(', ')}.</p>}
       </section>
       <Data view={view} />
+      {view.app && <Bring view={view} />}
       {!view.running && (
         <section>
           <h3>Try it on this PC</h3>
@@ -143,6 +151,73 @@ function Data({ view }: { view: DeskView }) {
         An estimate for this PC only. The ngrok website shows the exact number. Movies and calls do not
         use it.
       </p>
+    </section>
+  )
+}
+
+const some = (n: number, one: string, more: string) => (n ? [n + ' ' + (n === 1 ? one : more)] : [])
+function Bring({ view }: { view: DeskView }) {
+  const [path, setPath] = useState(''),
+    [key, setKey] = useState(false),
+    [answer, setAnswer] = useState<{ text: string; ok: boolean }>()
+  return (
+    <section>
+      <h3>From an older UsFlix</h3>
+      <p>
+        Did you use UsFlix from a folder before? Bring your saved places, surprises and GIFs here. The
+        old folder stays as it is.
+      </p>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault()
+          setAnswer(undefined)
+          const { ok, error, data } = await post('/bring', { path, key })
+          if (!ok)
+            return setAnswer({
+              ok,
+              text:
+                error === 'missing'
+                  ? 'There is no UsFlix data in that folder. Choose the folder that contains “Start UsFlix”.'
+                  : error === 'same'
+                    ? 'This UsFlix already uses that folder.'
+                    : error === 'failed'
+                      ? 'That did not work. Nothing was changed. Close the older UsFlix and try again.'
+                      : explain(error),
+            })
+          const b = data as Brought,
+            all = [
+              ...some(b.places, 'saved place', 'saved places'),
+              ...some(b.surprises, 'surprise', 'surprises'),
+              ...some(b.gifs, 'GIF', 'GIFs'),
+              ...(b.key ? ['your ngrok key'] : []),
+            ]
+          setAnswer({
+            ok,
+            text: all.length ? 'Brought over: ' + all.join(', ') + '.' : 'Nothing new was found.',
+          })
+        }}
+      >
+        <label className="field">
+          Folder of the older UsFlix
+          <input
+            value={path}
+            onChange={(e) => setPath(e.target.value)}
+            placeholder="C:\UsFlix"
+            spellCheck={false}
+            autoComplete="off"
+          />
+        </label>
+        {!view.key && (
+          <label className="choice">
+            Also bring my ngrok key
+            <input type="checkbox" checked={key} onChange={(e) => setKey(e.target.checked)} />
+          </label>
+        )}
+        <Button submit>Bring over</Button>
+        <p className={answer && !answer.ok ? 'problem' : 'hint'} role="status">
+          {answer?.text}
+        </p>
+      </form>
     </section>
   )
 }

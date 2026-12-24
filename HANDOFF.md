@@ -50,6 +50,28 @@ Do not run two of these at the same time. They rebuild `dist/` or need the whole
 - `server/setup.ts` ignores the test settings that replace programs when `installed.json` lies next to `package.json`. The installer of phase 9 has to add that file.
 - The pages use `design/UsFlix-Player.webp`, made from the original PNG.
 
+## How the Windows app works
+
+- `app/` is a small Tauri program: the window, the icon next to the clock and nothing about rooms. It starts the bundled Node with the server and ends it again. `npm run app` puts everything together in `dist/app/UsFlix`.
+- The app and the server speak through the pipes between them, one JSON object per line. `server/owner.ts` and `app/src/server.rs` are the two sides. The page in the window has no access to Tauri.
+- `USFLIX_OWNER=1` turns this on. The server then ends as soon as its input closes. On Windows a job object also ends the server and the helper when the app crashes (`app/src/pc.rs`).
+- Everything the server starts ends with it. That is why the app opens the browser and the GIF folder, not the server.
+- Personal files are in `%LOCALAPPDATA%\UsFlix`. `last-problem.txt` there holds the last crash of the server. Nothing is written next to the program.
+- `server/bring.ts` copies an older folder's database first and reads only the copy. Places, plans and photos go in together or not at all. A backup of the state before is kept in `backups`.
+- The movie for the host plays in the normal browser, because that path is tested and closing the dashboard then cannot interrupt it.
+- After a server crash the app starts it once more, always without an open room. If it crashes within 20 seconds, the app explains and closes.
+
+## First test of the Windows app
+
+- [ ] `UsFlix.exe` opens the dashboard without a console window. Choosing a movie shows the Windows file window in front.
+- [ ] Closing the window explains the icon once. Clicking the icon brings the window back. Starting `UsFlix.exe` again does too.
+- [ ] **Watch on this PC** opens the browser. It stays open after **Exit**.
+- [ ] With an open room: copy the link, show the PIN, pause downloads and end the room from the icon.
+- [ ] After **Exit**, and after ending `UsFlix.exe` in the Task Manager, no `node.exe` or `usflix-helper.exe` is left.
+- [ ] The PC does not sleep with an open room, and sleeps again afterwards.
+- [ ] **Start with Windows** starts it without a window.
+- [ ] **Settings → From an older UsFlix** brings places, surprises, GIFs and the key.
+
 ## Real phone test
 
 Start with one guest phone and the dashboard. Use identical fully downloaded MP4 files, Android Chrome and iPhone Safari on separate networks. Record the iOS version and any exact error.

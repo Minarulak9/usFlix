@@ -18,7 +18,9 @@ const disconnect = (p: Person, device: string) => () =>
       : null,
   )
 
-async function openHere() {
+async function openHere(app: boolean) {
+  // The Windows app shows only the dashboard. The movie plays in the browser of this PC.
+  if (app) return act('/pc/open')
   // Browsers only allow a new tab directly inside the click, so it opens before the address is known.
   const tab = window.open('about:blank', '_blank')
   if (!tab) return say('Your browser blocked the new tab. Allow pop-ups for this page, then try again.')
@@ -50,10 +52,14 @@ export function Watch({ view }: { view: DeskView }) {
                 ? pc.online
                   ? 'Connected'
                   : 'Its tab is closed or offline'
-                : 'Opens the movie in a new tab.'}
+                : view.app
+                  ? 'Opens the movie in your browser.'
+                  : 'Opens the movie in a new tab.'}
             </span>
           </div>
-          {!pc?.online && <Button run={openHere}>{pc ? 'Open it again' : 'Watch on this PC'}</Button>}
+          {!pc?.online && (
+            <Button run={() => openHere(view.app)}>{pc ? 'Open it again' : 'Watch on this PC'}</Button>
+          )}
           {pc && (
             <Button look="plain" run={disconnect(pc, 'this PC')} label="Disconnect this PC">
               Disconnect

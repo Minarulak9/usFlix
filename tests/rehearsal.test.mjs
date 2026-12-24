@@ -126,7 +126,7 @@ function kit(t, deskPort, key = goodKey) {
     call('POST', '/api/join', {
       cookie,
       from,
-      body: { protocol: 2, invite: link.split('#')[1], ...more },
+      body: { protocol: 3, invite: link.split('#')[1], ...more },
     })
   const guest = (v, name = 'Sam', cookie) => enter(v.invite.link, { pin: v.pin, name }, cookie)
   async function phone() {
@@ -136,7 +136,7 @@ function kit(t, deskPort, key = goodKey) {
   async function connect(cookie) {
     const s = io('http://127.0.0.1:' + port, {
       forceNew: true,
-      auth: { protocol: 2 },
+      auth: { protocol: 3 },
       extraHeaders: { cookie, origin: remote, host: remote.slice(8) },
       transports: ['websocket'],
       reconnection: false,

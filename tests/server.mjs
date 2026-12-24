@@ -42,7 +42,7 @@ export async function serve(t, port, env = {}) {
     const r = await fetch(url + '/api/join', {
       method: 'POST',
       headers: { origin: url, 'Content-Type': 'application/json', ...headers },
-      body: JSON.stringify({ protocol: 2, ...body }),
+      body: JSON.stringify({ protocol: 3, ...body }),
     })
     const cookie = r.headers.get('set-cookie')?.split(';')[0]
     return { status: r.status, cookie, ...(await r.json().catch(() => ({}))) }
@@ -59,7 +59,7 @@ export async function serve(t, port, env = {}) {
   async function connect(cookie, auth = {}) {
     const socket = io(url, {
       forceNew: true,
-      auth: { protocol: 2, ...auth },
+      auth: { protocol: 3, ...auth },
       extraHeaders: { cookie, origin: url },
       transports: ['websocket'],
       reconnection: false,

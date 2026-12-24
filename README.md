@@ -6,7 +6,7 @@ A private movie room for up to eight people, on phones and PCs. Your Windows PC 
 
 **Returning to development?** [Read the handoff](HANDOFF.md).
 
-**UsFlix 2.0, phases 2 to 6.** The host chooses a movie on the PC, opens a room and shares one link and a four-digit PIN. Everyone plays their own copy of the file, or downloads it from the host and watches while it arrives. The PC keeps the group in sync. People can also join a voice and video call. See the [implementation plan](USFLIX-2-IMPLEMENTATION-PLAN.md). Testing on a real iPhone is still pending.
+**UsFlix 2.0, phases 2 to 7.** The host chooses a movie on the PC, opens a room and shares one link and a four-digit PIN. Everyone plays their own copy of the file, or downloads it from the host and watches while it arrives. The PC keeps the group in sync. People can also join a voice and video call. See the [implementation plan](USFLIX-2-IMPLEMENTATION-PLAN.md). Testing on a real iPhone is still pending.
 
 ## Host a movie night
 

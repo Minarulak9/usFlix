@@ -7,8 +7,10 @@ import { giftLimits, kinds, type Gift, type Surprise } from '../shared/room.js'
 
 const MAX_ITEMS = 30,
   MAX_PHOTOS = 60
-type Problem = 'invalid' | 'past' | 'range' | 'busy' | 'missing' | 'full'
-type Waiting = { id: string; delivery: string; needsReady: boolean }
+type Problem = 'invalid' | 'past' | 'range' | 'busy' | 'missing' | 'full' | 'nobody'
+// One delivery to one person. Without a person it is for the only guest.
+type Waiting = { id: string; batch: string; delivery: string; to?: string; needsReady: boolean }
+type Address = { to: string[]; got: string[] }
 export type Guest = { id: string; online: boolean; ready: boolean }
 
 export function jpegSize(b: Buffer) {
@@ -23,15 +25,16 @@ export function jpegSize(b: Buffer) {
 }
 // Holds everything the guest must not know about. Never add any of this to State.
 export class Surprises {
-  released: Gift[] = []
+  private released: { gift: Gift; batch: string }[] = []
   private items = new Map<string, Surprise>()
   private queue: Waiting[] = []
-  private flight?: Waiting
+  // What is on its way to each guest right now.
+  private flights = new Map<string, Waiting>()
   // Which guests have received which photo.
   private opened = new Map<string, Set<string>>()
   // Kept apart from the database, because a guest's ID lasts only as long as the room.
-  private recipients = new Map<string, string>()
-  private next = 0
+  private addresses = new Map<string, Address>()
+  private next = new Map<string, number>()
   constructor(
     private db: DatabaseSync,
     private folder = 'media/surprises',
@@ -46,14 +49,21 @@ export class Surprises {
     this.retire()
   }
   list(): Surprise[] {
-    return [...this.items.values()].map((s) => {
-      const to = this.recipients.get(s.id)
-      return to ? { ...s, to } : s
-    })
+    return [...this.items.values()].map((s) => ({ ...s, ...this.addresses.get(s.id) }))
   }
   // Every guest sees only what was meant for them.
   releasedTo(id: string) {
-    return this.released.filter((g) => g.to === id)
+    return this.released.map((r) => r.gift).filter((g) => g.to.includes(id))
+  }
+  // The host sees one gift, with everybody who received it.
+  delivered(): Gift[] {
+    const all = new Map<string, Gift>()
+    for (const { gift, batch } of this.released) {
+      const known = all.get(batch)
+      if (known) known.to.push(...gift.to)
+      else all.set(batch, { ...gift, id: batch, to: [...gift.to] })
+    }
+    return [...all.values()]
   }
   private store(item: Surprise) {
     this.items.set(item.id, item)
@@ -63,7 +73,7 @@ export class Surprises {
   }
   private drop(id: string) {
     this.items.delete(id)
-    this.recipients.delete(id)
+    this.addresses.delete(id)
     this.db.prepare('DELETE FROM surprises WHERE id = ?').run(id)
   }
   save(
@@ -81,7 +91,8 @@ export class Surprises {
       text.length > giftLimits[kind as Surprise['kind']] ||
       !['draft', 'schedule', 'now'].includes(mode) ||
       (at !== null && (!Number.isFinite(at) || at < 1 || at > 86400)) ||
-      (to !== undefined && !guests.includes(to)) ||
+      (to !== undefined &&
+        (!Array.isArray(to) || !to.length || to.some((who) => !guests.includes(who)))) ||
       (photo !== undefined && (kind !== 'photo' || !this.owns(photo)))
     )
       return 'invalid'
@@ -95,8 +106,15 @@ export class Surprises {
       if (movie.started && at <= movie.position) return 'past'
       if (movie.duration && at > movie.duration) return 'range'
     }
-    if (to) this.recipients.set(id, to)
-    else this.recipients.delete(id)
+    // Decided now and never widened, so nobody who joins later receives it by accident.
+    const people: string[] = to
+      ? [...new Set<string>(to)]
+      : mode !== 'draft' && guests.length === 1
+        ? guests
+        : []
+    if (mode !== 'draft' && !people.length && guests.length) return 'nobody'
+    if (people.length) this.addresses.set(id, { to: [...people], got: [] })
+    else this.addresses.delete(id)
     const status = mode === 'schedule' ? 'scheduled' : 'draft'
     this.store({
       id,
@@ -113,22 +131,37 @@ export class Surprises {
   }
   private enqueue(id: string, needsReady: boolean) {
     this.store({ ...this.items.get(id)!, status: 'waiting' })
-    this.queue.push({ id, delivery: randomUUID(), needsReady })
+    const batch = randomUUID()
+    for (const to of this.addresses.get(id)?.to ?? [undefined])
+      this.queue.push({ id, batch, delivery: randomUUID(), to, needsReady })
   }
-  // Takes back anything the guest has not received yet, and keeps it as a draft.
+  private flying(id: string) {
+    return [...this.flights.values()].some((f) => f.id === id)
+  }
+  private unqueue(id: string) {
+    this.queue = this.queue.filter((q) => q.id !== id)
+  }
+  // Takes back what has not arrived yet. If somebody already has it, only the others are left out.
   cancel(id: string): Problem | null {
     const item = this.items.get(id)
     if (!item) return 'missing'
-    if (item.status === 'received' || this.flight?.id === id) return 'busy'
-    this.queue = this.queue.filter((q) => q.id !== id)
-    this.store({ ...item, status: 'draft' })
+    if (item.status === 'received' || this.flying(id)) return 'busy'
+    this.unqueue(id)
+    const address = this.addresses.get(id)
+    for (const who of address?.to ?? [])
+      if (item.photo && !this.releasedTo(who).some((g) => g.photo === item.photo))
+        this.opened.get(item.photo)?.delete(who)
+    if (address?.got.length) {
+      address.to = address.got
+      this.store({ ...item, status: 'received' })
+    } else this.store({ ...item, status: 'draft' })
     this.changed()
     return null
   }
   remove(id: string): Problem | null {
     if (!this.items.has(id)) return 'missing'
-    if (this.flight?.id === id) return 'busy'
-    this.queue = this.queue.filter((q) => q.id !== id)
+    if (this.flying(id)) return 'busy'
+    this.unqueue(id)
     this.drop(id)
     void this.sweep()
     this.changed()
@@ -136,7 +169,7 @@ export class Surprises {
   }
   // Follows the shared movie position, never the wall clock.
   advance(position: number) {
-    const due = this.list()
+    const due = [...this.items.values()]
       .filter((s) => s.status === 'scheduled' && s.at! <= position)
       .sort((a, b) => a.at! - b.at!)
     for (const s of due) this.enqueue(s.id, true)
@@ -144,61 +177,81 @@ export class Surprises {
   }
   // A forward seek passes over surprises instead of releasing a burst of them.
   jump(target: number) {
-    const passed = this.list().filter((s) => s.status === 'scheduled' && s.at! < target)
+    const passed = [...this.items.values()].filter((s) => s.status === 'scheduled' && s.at! < target)
     for (const s of passed) this.store({ ...s, status: 'skipped' })
     if (passed.length) this.changed()
   }
-  // One at a time, spaced out. Only a confirmed receipt counts as delivered.
+  // One at a time for each person, spaced out. Only a confirmed receipt counts as delivered, and
+  // somebody who is away does not hold up the others.
   pump(guests: Guest[], deliver: (gift: Gift, done: (ok: boolean) => void) => void, now = Date.now()) {
-    if (this.flight || now < this.next) return
-    // Somebody who is away does not hold up what is waiting for others.
-    let guest: Guest | undefined
-    const entry = this.queue.find((q) => {
-      const to = this.recipients.get(q.id)
-      guest = to ? guests.find((g) => g.id === to) : guests.length === 1 ? guests[0] : undefined
-      return !!guest?.online && (guest.ready || !q.needsReady)
-    })
-    if (!entry || !guest) return
-    const to = guest.id
-    const { kind, text, photo } = this.items.get(entry.id)!
-    const gift: Gift = {
-      id: entry.delivery,
-      kind,
-      text,
-      time: now,
-      to,
-      ...(photo ? { photo } : {}),
+    for (const { id: to, online, ready } of guests) {
+      if (!online || this.flights.has(to) || now < (this.next.get(to) ?? 0)) continue
+      const entry = this.queue.find(
+        (q) => (q.to ? q.to === to : guests.length === 1) && (ready || !q.needsReady),
+      )
+      if (!entry) continue
+      // From the first attempt on it belongs to this person.
+      if (!entry.to) {
+        entry.to = to
+        this.addresses.set(entry.id, { to: [to], got: [] })
+      }
+      const { kind, text, photo } = this.items.get(entry.id)!
+      const gift: Gift = {
+        id: entry.delivery,
+        kind,
+        text,
+        time: now,
+        to: [to],
+        ...(photo ? { photo } : {}),
+      }
+      this.flights.set(to, entry)
+      if (photo) this.opened.set(photo, (this.opened.get(photo) ?? new Set()).add(to))
+      deliver(gift, (ok) => {
+        if (this.flights.get(to) !== entry) return
+        this.flights.delete(to)
+        this.next.set(to, now + (ok ? this.gap : 1000))
+        if (!ok) return
+        this.queue = this.queue.filter((q) => q !== entry)
+        this.addresses.get(entry.id)?.got.push(to)
+        this.released.push({ gift, batch: entry.batch })
+        this.settle(entry.id)
+        this.changed()
+      })
     }
-    this.flight = entry
-    if (photo) this.opened.set(photo, (this.opened.get(photo) ?? new Set()).add(to))
-    deliver(gift, (ok) => {
-      if (this.flight !== entry) return
-      this.flight = undefined
-      this.next = now + (ok ? this.gap : 1000)
-      if (!ok) return
-      this.queue = this.queue.filter((q) => q !== entry)
-      this.store({ ...this.items.get(entry.id)!, status: 'received' })
-      this.released.push(gift)
-      this.changed()
-    })
+  }
+  private settle(id: string) {
+    if (!this.queue.some((q) => q.id === id)) this.store({ ...this.items.get(id)!, status: 'received' })
   }
   private forget() {
     this.released = []
     this.opened.clear()
-    this.flight = undefined
-    this.next = 0
+    this.flights.clear()
+    this.next.clear()
   }
-  // Plans for somebody who left stay with the host, who can choose another person.
+  // What was only for somebody who left goes back to the host. It never reaches anybody else.
   guestLeft(id: string) {
-    this.released = this.released.filter((g) => g.to !== id)
+    this.released = this.released.filter((r) => !r.gift.to.includes(id))
     for (const who of this.opened.values()) who.delete(id)
-    for (const [plan, to] of this.recipients) {
-      if (to !== id) continue
-      // Back to a draft, or it would reach whoever happens to be here next.
-      const item = this.items.get(plan)
-      this.queue = this.queue.filter((q) => q.id !== plan)
-      if (item && item.status !== 'received') this.store({ ...item, status: 'draft' })
-      this.recipients.delete(plan)
+    this.flights.delete(id)
+    this.next.delete(id)
+    this.queue = this.queue.filter((q) => q.to !== id)
+    for (const item of [...this.items.values()]) {
+      const address = this.addresses.get(item.id),
+        open = item.status === 'scheduled' || item.status === 'waiting'
+      if (address && !address.to.includes(id)) continue
+      if (address) {
+        address.to = address.to.filter((who) => who !== id)
+        address.got = address.got.filter((who) => who !== id)
+      }
+      if (address?.to.length) {
+        if (item.status === 'waiting') this.settle(item.id)
+        continue
+      }
+      // Without a name it was for the only guest, and that may have been this one.
+      this.addresses.delete(item.id)
+      if (!open) continue
+      this.unqueue(item.id)
+      this.store({ ...item, status: 'draft' })
     }
     this.changed()
   }
@@ -209,9 +262,9 @@ export class Surprises {
   // Room end or restart. Plans go back to drafts and delivered gifts are erased.
   private retire() {
     this.forget()
-    this.recipients.clear()
+    this.addresses.clear()
     this.queue = []
-    for (const s of this.list()) {
+    for (const s of [...this.items.values()]) {
       if (s.status === 'received') this.drop(s.id)
       else if (s.status !== 'draft') this.store({ ...s, status: 'draft' })
     }
@@ -240,7 +293,9 @@ export class Surprises {
   }
   // Removes only copies this app made and recorded, never other files in the folder.
   private async sweep(all = false) {
-    const used = new Set([...this.items.values(), ...this.released].map((s) => s.photo))
+    const used = new Set(
+      [...this.items.values(), ...this.released.map((r) => r.gift)].map((s) => s.photo),
+    )
     const rows = this.db.prepare('SELECT id, created FROM photos').all() as {
       id: string
       created: number

@@ -167,6 +167,7 @@ function Open({ view, first }: { view: DeskView; first: boolean }) {
 }
 
 export function Options({ view }: { view: DeskView }) {
+  const mb = Math.ceil(view.extras.used / 1048576)
   return (
     <section aria-labelledby="options">
       <h2 id="options">Room options</h2>
@@ -194,6 +195,17 @@ export function Options({ view }: { view: DeskView }) {
         }
       >
         Allow calls
+      </Toggle>
+      <Toggle
+        on={view.settings.extras}
+        run={(extras) => act('/settings', { extras })}
+        hint={
+          view.extras.full
+            ? 'Turned off at ' + mb + ' MB to save your ngrok data. You can turn it on again.'
+            : 'They use your ngrok data, ' + mb + ' MB so far. This turns off by itself at 200 MB.'
+        }
+      >
+        Allow photos, GIFs and voice messages
       </Toggle>
       <label className="choice">
         Who can pause and skip

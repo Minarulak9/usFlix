@@ -65,6 +65,8 @@ export type DeskView = {
     copies: Copy[]
   }
   call: Caller[]
+  // Bytes of photos, GIFs and voice messages that went through ngrok. Full means they stopped there.
+  extras: { used: number; full: boolean }
   places: Place[]
   gifs: { ready: number; skipped: string[] }
 }
@@ -79,7 +81,7 @@ export type DeskView = {
    /film/title {title}
    /film/measure {version, duration}  from the preview, when the file does not say its length
    /film/remove
-   /settings {control?, approval?, locked?}
+   /settings {control?, approval?, locked?, call?, extras?}
    /share {on?, limit?, atOnce?}   sends the movie to whoever asks, 409 {error: 'unready'}
    /invite                         new link and PIN, the old ones stop working
    /pin                            new PIN only

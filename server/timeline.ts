@@ -37,7 +37,7 @@ export class Room {
     clock: { rev: 0, at: 0, pos: 0, playing: false, started: false, speed: 1 },
     reason: '',
     resume: 0,
-    settings: { control: 'everyone', share: false, call: true },
+    settings: { control: 'everyone', share: false, call: true, extras: true },
   }
   // Devices the movie is waiting for because their picture ran dry, and since when.
   private stalled = new Set<string>()

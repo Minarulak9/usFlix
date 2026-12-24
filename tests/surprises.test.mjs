@@ -180,35 +180,104 @@ test('a restart keeps drafts, clears sent gifts and leaves other files alone', a
   await new Promise((r) => setTimeout(r, 100))
   assert.deepEqual(readdirSync(dir).sort(), [kept + '.jpg', 'holiday.jpg'].sort())
 })
-test('in a group every surprise reaches one person, and nobody else holds it up', async (t) => {
+test('in a group every surprise reaches only the chosen people', async (t) => {
   const { box, sent, run, status } = setup(t)
   const sam = here,
     ana = { id: 'ana', online: true, ready: true },
     names = ['sam', 'ana']
   const save = (id, more) => box.save(plan(id, { mode: 'now', ...more }), movie, names)
-  assert.equal(save(1, { to: 'stranger' }), 'invalid')
+  for (const to of [['stranger'], ['sam', 'stranger'], 'sam', []])
+    assert.equal(save(1, { to }), 'invalid')
+  assert.equal(save(1), 'nobody')
+  assert.equal(save(1, { mode: 'draft' }), null)
   const photo = await box.addPhoto(jpeg())
-  save(1, { to: 'sam' })
-  save(2, { to: 'ana', kind: 'photo', photo })
-  // Meant for the only guest, and now there are two.
-  save(3)
+  save(1, { to: ['sam'] })
+  save(2, { to: ['ana'], kind: 'photo', photo })
   run([{ ...sam, online: false }, ana])
   run([{ ...sam, online: false }, ana])
   assert.deepEqual(
     sent.map((g) => [g.to, g.text]),
-    [['ana', 'secret 2']],
+    [[['ana'], 'secret 2']],
   )
   assert.equal(await box.photo(photo, 'sam'), null)
   assert.ok(await box.photo(photo, 'ana'))
   assert.deepEqual([box.releasedTo('ana').length, box.releasedTo('sam').length], [1, 0])
-  // Whoever joins after Sam never receives what was for Sam.
+  // Whoever stays or joins after Sam never receives what was for Sam.
   box.guestLeft('sam')
   assert.equal(status(1), 'draft')
-  assert.equal(status(3), 'waiting')
   run([ana])
-  assert.deepEqual([sent.at(-1).text, status(1)], ['secret 3', 'draft'])
+  assert.equal(sent.length, 1)
   box.guestLeft('ana')
   assert.equal(await box.photo(photo, 'ana'), null)
+})
+test('a gift for several people arrives together and is retried for each of them', async (t) => {
+  const { box, run, status } = setup(t)
+  const people = (more = {}) =>
+    ['sam', 'ana', 'leo'].map((id) => ({ id, online: true, ready: true, ...more[id] }))
+  const names = ['sam', 'ana', 'leo'],
+    item = () => box.list()[0],
+    sent = []
+  let refuse = 'ana'
+  const pump = (guests, now) =>
+    box.pump(guests, (gift, done) => (sent.push(gift), done(gift.to[0] !== refuse)), now)
+  const photo = await box.addPhoto(jpeg())
+  const gift = { kind: 'photo', photo, to: ['sam', 'ana'], mode: 'now' }
+  assert.equal(box.save(plan(1, gift), movie, names), null)
+  pump(people(), 1000)
+  // Both at once, and Leo hears nothing.
+  assert.deepEqual(
+    sent.map((g) => g.to[0]),
+    ['sam', 'ana'],
+  )
+  assert.notEqual(sent[0].id, sent[1].id)
+  assert.deepEqual([status(1), item().got], ['waiting', ['sam']])
+  assert.equal(await box.photo(photo, 'leo'), null)
+  refuse = ''
+  pump(people(), 3000)
+  assert.deepEqual([sent.length, sent[2].id === sent[1].id], [3, true])
+  assert.equal(status(1), 'received')
+  // The host sees one gift for both. A guest finds only their own name.
+  assert.deepEqual(
+    box.delivered().map((g) => g.to),
+    [['sam', 'ana']],
+  )
+  assert.deepEqual(
+    box.releasedTo('ana').map((g) => g.to),
+    [['ana']],
+  )
+
+  // Taking it back while one of them is away keeps it for whoever has it.
+  const second = plan(2, { ...gift, to: names })
+  box.save(second, movie, names)
+  pump(people({ ana: { online: false }, leo: { online: false } }), 60000)
+  assert.equal(box.cancel(second.id), null)
+  assert.deepEqual([status(2), box.list()[1].to], ['received', ['sam']])
+  assert.equal(await box.photo(photo, 'leo'), null)
+  assert.ok(await box.photo(photo, 'ana'))
+
+  // Somebody who leaves is not waited for.
+  box.save(plan(3, { to: ['sam', 'leo'], mode: 'now' }), movie, names)
+  pump(people({ leo: { online: false } }), 120000)
+  assert.equal(status(3), 'waiting')
+  box.guestLeft('leo')
+  assert.equal(status(3), 'received')
+  run([])
+})
+test('a gift for the only guest never moves on to somebody else', (t) => {
+  const { box, sent, run, status } = setup(t)
+  const ana = { id: 'ana', online: true, ready: true }
+  box.save(plan(1, { mode: 'schedule', at: 50 }), movie, ['sam'])
+  // Prepared before anybody had joined.
+  box.save(plan(2, { mode: 'schedule', at: 50 }), movie, [])
+  assert.deepEqual(box.list()[0].to, ['sam'])
+  box.save(plan(3, { mode: 'schedule', at: 20 }), movie, ['sam'])
+  box.jump(30)
+  box.guestLeft('sam')
+  assert.deepEqual([status(1), status(2)], ['draft', 'draft'])
+  assert.deepEqual([status(3), box.list()[2].to], ['skipped', undefined])
+  box.advance(60)
+  run([ana])
+  assert.equal(sent.length, 0)
 })
 test('the guest learns nothing before the reveal', { timeout: 15000 }, async (t) => {
   const server = await serve(t, 4270),
@@ -237,7 +306,7 @@ test('the guest learns nothing before the reveal', { timeout: 15000 }, async (t)
   await wait(() => a.last.state?.people.filter((p) => p.ready).length === 3)
   const to = a.last.state.people.find((p) => p.name === 'Sam').id
   const secret = plan('hidden', {
-    to,
+    to: [to],
     kind: 'photo',
     text: 'our first trip',
     photo,

@@ -1,6 +1,6 @@
 # UsFlix 2.0 implementation plan
 
-**Phases 2 to 6 are built and tested on one PC · Real phones, a real ngrok room and the Windows app window are still open · [Phase 1 results](lab/RESULTS.md)**
+**Phases 2 to 7 are built and tested on one PC · Real phones, a real ngrok room and the Windows app window are still open · [Phase 1 results](lab/RESULTS.md)**
 
 A Windows host picks one video, shares a private room link and a four-digit PIN, and starts a synchronized movie night with friends on PCs and phones. People who already have the file can use it immediately after checking it. If the host allows downloads, other viewers can start once enough of the movie is playable. Joining the movie never joins a call.
 
@@ -343,16 +343,20 @@ Use the [MP4 segment specification](https://www.w3.org/TR/mse-byte-stream-format
 
 **Primary areas.** [Chat](server/chat.ts), [outbox](client/conversation.ts), [voice notes](client/Voice.tsx), [surprise delivery](server/surprises.ts) and [guest reveals](client/Gifts.tsx).
 
-- [ ] Replace role-only sender IDs with room-scoped participant and message IDs. Preserve ordering, duplicate suppression, outbox retries, unread counters, emoji reactions, double-tap hearts, quiet mode and bounded room history.
-- [ ] Show display names, clear self and other labels, keyboard-safe mobile layouts and accessible controls. Opening chat, viewing photos or minimizing a call must preserve the mounted movie element.
+- [x] Replace role-only sender IDs with room-scoped participant and message IDs. Preserve ordering, duplicate suppression, outbox retries, unread counters, emoji reactions, double-tap hearts, quiet mode and bounded room history.
+- [x] Show display names, clear self and other labels, keyboard-safe mobile layouts and accessible controls. Opening chat, viewing photos or minimizing a call must preserve the mounted movie element.
 - [ ] Keep text and small control events on Socket.IO. Send photos, local GIFs and voice notes over approved direct channels when available. Validate actual media types, dimensions, sizes and duration. Bound per-recipient queues and cache sizes.
-- [ ] When a direct attachment route is unavailable, preserve text chat. Offer a clearly labeled host setting for limited small attachments through ngrok, off by default. Show approximate costs before enabling it. Never apply this exception to movie data or live calls.
-- [ ] Preserve hold-to-record, slide to cancel and explicit playback of voice messages. Keep the existing pause-and-resume option for two viewers. For groups, default to local listening with movie volume lowered. A shared pause requires playback authority and a matching revision before resuming.
-- [ ] Add an explicit recipient choice to surprises. Default to the intended guest in a two-person room. In a group require a named recipient or an explicit group selection. Freeze the recipient list at scheduling time. Never silently redirect a private gift after someone leaves.
-- [ ] Preserve host-only drafts, preview, timed release, skip on forward seek, no duplicate reveal after rewind, retry with a stable delivery ID, per-recipient confirmation and deliberate resend. No filenames, previews or unreleased photo bytes reach other participants.
-- [ ] On participant changes, revoke removed identities and clear their pending access. Preserve room history for remaining members. On room end, clear room messages and delivered items, return unsent plans to private drafts and remove only owned temporary photos.
+- [x] When a direct attachment route is unavailable, preserve text chat. Offer a clearly labeled host setting for limited small attachments through ngrok, off by default. Show approximate costs before enabling it. Never apply this exception to movie data or live calls.
+- [x] Preserve hold-to-record, slide to cancel and explicit playback of voice messages. Keep the existing pause-and-resume option for two viewers. For groups, default to local listening with movie volume lowered. A shared pause requires playback authority and a matching revision before resuming.
+- [x] Add an explicit recipient choice to surprises. Default to the intended guest in a two-person room. In a group require a named recipient or an explicit group selection. Freeze the recipient list at scheduling time. Never silently redirect a private gift after someone leaves.
+- [x] Preserve host-only drafts, preview, timed release, skip on forward seek, no duplicate reveal after rewind, retry with a stable delivery ID, per-recipient confirmation and deliberate resend. No filenames, previews or unreleased photo bytes reach other participants.
+- [x] On participant changes, revoke removed identities and clear their pending access. Preserve room history for remaining members. On room end, clear room messages and delivered items, return unsent plans to private drafts and remove only owned temporary photos.
 
 **Acceptance.** Rehearse a two-person night and a group with at least three guests. One recipient receives a private gift, others cannot infer its existence. Verify shared gift retries independently, message delivery after reconnect, voice notes during a call, disabled attachments, rapid reactions during a seek and cleanup across successive rooms.
+
+**Built, with these practical changes.** Photos, GIFs and voice messages keep using ngrok instead of separate direct channels, so the third point stays open on purpose. They are small, and a direct channel would fail between many networks and need a permanent connection for every guest. For the same reason they are on by default, not off. The dashboard shows how much they have used, the host can turn them off, and they stop by themselves at 200 MB for each room. Movies and calls still never use ngrok. A gift for several people is delivered to each of them separately, and nobody sees who else received it. A gift without a name returns to the drafts when a guest leaves.
+
+**Tested on one PC on December 24, 2026.** A host and three guests: a gift for two, a retry for one of them, taking back a gift that only some have, a voice message that lowers one movie, sixty reactions during a jump and a room without extras. The iPhone volume fallback and real ngrok data use are not tested yet.
 
 ## Phase 8
 

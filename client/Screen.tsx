@@ -228,7 +228,8 @@ export function Controls({
   options: () => void
   command: (name: Command['action'], pos?: number) => void
   skip: (seconds: number) => void
-  talking: (on: boolean) => void
+  // Missing while voice messages are off.
+  talking?: (on: boolean) => void
   unreadChat: boolean
   chat: () => void
   plan?: () => void
@@ -332,9 +333,11 @@ export function Controls({
             {planAlert && <i />}
           </button>
         )}
-        <HoldMic className="voice" disabled={!online} active={talking}>
-          <Microphone />
-        </HoldMic>
+        {talking && (
+          <HoldMic className="voice" disabled={!online} active={talking}>
+            <Microphone />
+          </HoldMic>
+        )}
         {full && (
           <button className="lock" aria-label="Lock controls" onClick={() => setLock(true)}>
             <LockSimple />

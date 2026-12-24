@@ -1,6 +1,6 @@
 # UsFlix · Where to continue
 
-**Phases 2 to 6 of UsFlix 2.0 are built on the `desktop-version` branch** (December 24, 2026): group rooms, the host dashboard, synchronized playback for up to eight people, downloads from the host and optional calls. See the [implementation plan](USFLIX-2-IMPLEMENTATION-PLAN.md) for what is ticked and why. Everything was checked on one PC. **The new rooms have not yet run on a real phone, over a real ngrok address or on an iPhone.**
+**Phases 2 to 7 of UsFlix 2.0 are built on the `desktop-version` branch** (December 24, 2026): group rooms, the host dashboard, synchronized playback for up to eight people, downloads from the host and optional calls. See the [implementation plan](USFLIX-2-IMPLEMENTATION-PLAN.md) for what is ticked and why. Everything was checked on one PC. **The new rooms have not yet run on a real phone, over a real ngrok address or on an iPhone.**
 
 ## Start and verify
 
@@ -67,6 +67,7 @@ Two Chrome sessions on one PC, with simulated network delay and a guest clock th
 
 - `server/chat.ts` keeps messages in memory, separate from the movie clock. Message IDs combine the sender's ID with an ID made on the device, so retries post once. A new `epoch` marks a cleared conversation.
 - `server/gifs.ts` checks `media/gifs/` and gives phones content hashes instead of file names. `USFLIX_GIFS` points tests at another folder.
+- `server/extras.ts` counts the photos, GIFs and voice messages that go through ngrok and stops new ones at 200 MB for each room. Text, reactions and playback never depend on it.
 - `client/conversation.ts` holds the unsent messages and sends them one at a time. `client/Chat.tsx` is the drawer. `client/Reactions.tsx` limits and removes the floating items.
 - Chat and reactions have their own rate limits, so they cannot block pause or seek.
 - Opening chat changes only CSS around the video in `client/chat.css`. Never move the `<video>` element in the React tree.
@@ -74,10 +75,10 @@ Two Chrome sessions on one PC, with simulated network delay and a guest clock th
 
 ## How surprises work
 
-- `server/surprises.ts` holds everything the guest must not know. Plans go only to the host's own sockets as `surprises`. Never add them to `State` or broadcast them.
+- `server/surprises.ts` holds everything the guest must not know. The recipients are fixed when the host schedules a gift. Every person has their own delivery, retry and photo access, and never sees who else received it. Plans go only to the host's own sockets as `surprises`. Never add them to `State` or broadcast them.
 - Host changes use HTTP routes that answer guests with the same 404 whether or not a surprise exists. A photo opens only for the chosen guest, and only at its release.
 - `advance()` releases by shared movie position and `jump()` skips on a forward seek. In `server/main.ts` the release always runs before a command moves the position.
-- `pump()` works per guest: one gift at a time, counted only after that guest's device confirms. Somebody offline never delays the others. When a guest leaves, unsent gifts for them return to drafts. Retries keep the delivery ID. Sending again creates a new one.
+- `pump()` works per guest: one gift at a time, counted only after that guest's device confirms. Somebody offline never delays the others. When a guest leaves, unsent gifts only for them, and unsent ones without a name, return to drafts. Retries keep the delivery ID. Sending again creates a new one.
 - Photo cleanup deletes only files recorded in the `photos` table. `USFLIX_SURPRISES` points tests at another folder. Always set it when using another database.
 - `client/Surprises.tsx` is the host editor. `client/Gifts.tsx` is both the guest's reveal and the host's preview.
 
@@ -86,7 +87,7 @@ Two Chrome sessions on one PC, with simulated network delay and a guest clock th
 - `Start UsFlix.cmd` runs `tools/launch.mjs`, which checks Node, looks for a running copy, installs or builds only when files changed, then starts the server.
 - `server/main.ts` claims both ports before it opens any saved data. Opening surprises returns scheduled ones to drafts, so a second copy must never get that far.
 - `Seek` in `client/Screen.tsx` replaces the browser's slider, whose late events once froze the bar and clock after a drag. In turned cinema view it measures down the screen.
-- `client/Voice.tsx` owns one audio element. In a room of two, listening pauses the movie and continues it only if nobody changed playback meanwhile. In a bigger room it mutes only the listener's movie.
+- `client/Voice.tsx` owns one audio element. In a room of two, listening pauses the movie and continues it only if nobody changed playback meanwhile. In a bigger room it only lowers the listener's movie, or mutes it on iPhones, which do not let a page change the volume.
 - Ending the room is the only full cleanup. A failed connection keeps the movie, the people and the invitation.
 - The key is in `data/ngrok.key`, protected for this Windows user. Never log it, return it from `/room` or put it in a test.
 - ngrok may show a one-time notice page, which can drop the part of a link after `#`. The app then asks the viewer to open the invitation again.

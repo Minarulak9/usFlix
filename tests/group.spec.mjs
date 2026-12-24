@@ -225,7 +225,7 @@ test('the host decides who may control the movie and who may stay', async ({ bro
       forceNew: true,
       reconnection: false,
       transports: ['websocket'],
-      auth: { protocol: 2, loaded: film.sample },
+      auth: { protocol: 3, loaded: film.sample },
       extraHeaders: { cookie: 'usflix=' + cookie.value, origin: site },
     })
     try {
@@ -434,10 +434,8 @@ test('surprises, subtitles and habits belong to one person', async ({ browser })
     await expect(ben.locator('main.wide')).toBeVisible()
     await command(pc, 'pause')
     const { pos } = await clock()
-    const twice = async (x) => {
-      await ben.touchscreen.tap(x, 130)
-      await ben.touchscreen.tap(x + 2, 131)
-    }
+    // Sent together, because a busy PC could otherwise turn them into two single taps.
+    const twice = (x) => Promise.all([ben.touchscreen.tap(x, 130), ben.touchscreen.tap(x + 2, 131)])
     await twice(500)
     await expect.poll(async () => (await clock()).pos).toBeCloseTo(pos + 10, 1)
     await together(...all)
@@ -463,4 +461,118 @@ test('surprises, subtitles and habits belong to one person', async ({ browser })
     expect((await clock()).rev).toBe(rev)
     expect(await names()).toEqual(['Host', 'Ana', 'Ben', 'Cleo'])
   })
+})
+test('a shared gift, a voice message and a room without extras', async ({ browser }) => {
+  const shots = process.env.SHOTS
+  const shot = (p, name) => shots && p.screenshot({ path: shots + '/' + name + '.png' })
+  const host = await open(joinPc(browser, pc)),
+    ana = await guest(browser, 'Ana'),
+    ben = await guest(browser, 'Ben'),
+    cleo = await guest(browser, 'Cleo')
+  await getReady(host)
+  for (const p of [ana, ben, cleo]) await getReady(p, movie)
+  await press(host, 'Start together')
+  const all = [host, ana, ben, cleo]
+  for (const p of all) await playing(p)
+  await watchPlayer(ana)
+
+  await test.step('two people get the same gift, and the third learns nothing', async () => {
+    await press(host, 'Surprises')
+    await press(host, 'Letter')
+    await host.getByRole('textbox').fill('For my two favourites')
+    const people = host.getByRole('group', { name: 'Who is it for?' })
+    await people.getByText('Everyone').click()
+    await expect(people.locator('[aria-pressed=true]')).toHaveCount(4)
+    await people.getByText('Cleo').click()
+    await expect(people.locator('[aria-pressed=true]')).toHaveCount(2)
+    await shot(host, 'recipients')
+    await press(host, 'Send now')
+    await expect(host.locator('.planRow')).toContainText('For Ana and Ben · Delivered')
+    await shot(host, 'delivered')
+    for (const p of [ana, ben]) await expect(p.locator('.giftCard')).toContainText('A letter for you')
+    // Neither of them sees who else received it.
+    const benId = (await pc.room()).people.find((p) => p.name === 'Ben').id
+    const gift = ana.heard.find((m) => m.includes('"gift"'))
+    expect(gift).toContain('favourites')
+    expect(gift).not.toContain(benId)
+    expect(cleo.heard.join('\n')).not.toContain('favourites')
+    for (const p of [ana, ben]) await press(p, 'Dismiss surprise')
+    await press(host, 'Close surprises')
+    await chat(host)
+    await expect(host.locator('.thread')).toContainText('For Ana and Ben')
+    await expect(host.locator('.keepsake')).toHaveCount(1)
+    await press(host, 'Close chat')
+  })
+
+  await test.step('a voice message lowers only the listener’s movie', async () => {
+    const before = (await clock()).rev
+    await ben.evaluate(async () => {
+      const seconds = 3,
+        size = seconds * 32000,
+        data = new DataView(new ArrayBuffer(44 + size))
+      const text = (i, s) => [...s].forEach((c, n) => data.setUint8(i + n, c.charCodeAt(0)))
+      text(0, 'RIFF')
+      data.setUint32(4, 36 + size, true)
+      text(8, 'WAVEfmt ')
+      data.setUint32(16, 16, true)
+      data.setUint16(20, 1, true)
+      data.setUint16(22, 1, true)
+      data.setUint32(24, 16000, true)
+      data.setUint32(28, 32000, true)
+      data.setUint16(32, 2, true)
+      data.setUint16(34, 16, true)
+      text(36, 'data')
+      data.setUint32(40, size, true)
+      await fetch('/api/notes', { method: 'POST', body: new Blob([data.buffer], { type: 'audio/wav' }) })
+    })
+    const sound = (p) => p.locator('video').evaluate((v) => [v.volume, v.muted])
+    await ana.locator('.voicePop .voiceNote').click()
+    await expect.poll(async () => (await sound(ana))[0]).toBeCloseTo(0.15)
+    expect(await sound(ana)).toEqual([expect.closeTo(0.15), false])
+    expect(await sound(cleo)).toEqual([1, false])
+    await expect.poll(() => sound(ana), { timeout: 9000 }).toEqual([1, false])
+    expect((await clock()).rev).toBe(before)
+  })
+
+  await test.step('many reactions do not hold up a jump', async () => {
+    await chat(ben)
+    await press(ben, 'Emoji and GIFs')
+    const spam = ben.evaluate(async () => {
+      const heart = document.querySelector('[aria-label="Send heart"]')
+      for (let i = 0; i < 60; i++) {
+        heart.click()
+        await new Promise((r) => setTimeout(r, 15))
+      }
+    })
+    const { rev } = await clock()
+    await cleo.locator('video').click({ position: { x: 24, y: 24 } })
+    await cleo.locator('.controls').getByLabel('Forward 10 seconds').click()
+    await expect.poll(async () => (await clock()).rev, { timeout: 1500 }).toBeGreaterThan(rev)
+    await spam
+    // Up to half a second closes at 3% more speed, which takes a while but shows no second jump.
+    for (const p of [ana, ben, cleo])
+      await expect.poll(() => gap(host, p), { timeout: 15000 }).toBeLessThan(0.2)
+  })
+
+  await test.step('without extras the words still arrive', async () => {
+    await pc.post('/settings', { extras: false })
+    for (const p of [ana, ben]) await expect(p.getByLabel('Hold to talk')).toHaveCount(0)
+    await expect(ben.getByLabel('Send a photo')).toHaveCount(0)
+    await expect(ben.getByRole('button', { name: 'GIFs' })).toHaveCount(0)
+    await ben.getByLabel('Message', { exact: true }).fill('Only words now')
+    await press(ben, 'Send message')
+    await shot(ben, 'words-only')
+    await chat(cleo)
+    await expect(cleo.locator('.thread')).toContainText('Only words now')
+    await pc.post('/settings', { extras: true })
+    await expect(ben.getByLabel('Send a photo')).toHaveCount(1)
+  })
+  expect((await interruptions(ana)).filter((x) => !x.startsWith('seeking'))).toEqual([])
+  if (shots) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
+    await page.goto('http://127.0.0.1:4290')
+    await page.getByText('Room options').scrollIntoViewIfNeeded()
+    await page.screenshot({ path: shots + '/desk.png', fullPage: true })
+    await page.close()
+  }
 })

@@ -36,6 +36,7 @@ export function useRoom(id: string, seat: Seat, chatting: boolean) {
   const [notes, setNotes] = useState<Note[]>([]),
     [entries, setEntries] = useState<Entry[]>([]),
     [plans, setPlans] = useState<Surprise[]>([]),
+    [listening, listen] = useState(false),
     [gifts, setGifts] = useState<Gift[]>([]),
     [reveals, setReveals] = useState<Gift[]>([]),
     [popped, pop] = useState<Note | null>(null),
@@ -123,11 +124,11 @@ export function useRoom(id: string, seat: Seat, chatting: boolean) {
     }
   }, [])
   // Two people stop the movie for a voice message, and it goes on afterwards unless somebody
-  // pressed something else. In a bigger group only this device turns its movie down.
+  // pressed something else. In a bigger group only this device
+  // plays its movie more quietly.
   useEffect(() => {
     let expected = 0,
-      retry = 0,
-      silenced = false
+      retry = 0
     movie.hold = () => {
       clearTimeout(retry)
       const p = player.current!,
@@ -136,11 +137,11 @@ export function useRoom(id: string, seat: Seat, chatting: boolean) {
       if (viewers(state).filter((x) => x.online).length <= 2 && p.controls) {
         expected = state.clock.rev + 1
         void p.command('listen')
-      } else if (!p.video.muted) silenced = p.video.muted = true
+      } else listen(true)
     }
     movie.release = () => {
       const p = player.current!
-      if (silenced) silenced = p.video.muted = false
+      listen(false)
       let tries = 0
       const resume = () => {
         const clock = p.state?.clock
@@ -186,6 +187,7 @@ export function useRoom(id: string, seat: Seat, chatting: boolean) {
       reading,
       popped,
       pop,
+      listening,
       toast,
       setToast,
       keepToast,

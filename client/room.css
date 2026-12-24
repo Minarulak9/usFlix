@@ -293,6 +293,7 @@ button.quietLink {
   background: none;
 }
 .plannerBody fieldset {
+  margin: 12px 0 0;
   min-width: 0;
   border: 0;
   padding: 0;
@@ -302,10 +303,12 @@ button.quietLink {
   font-size: 14px;
 }
 .kinds.for {
+  display: flex;
   flex-wrap: wrap;
 }
 .kinds.for button {
-  flex: 0 1 auto;
+  flex: none;
+  max-width: 100%;
   padding: 0 16px;
   overflow-wrap: anywhere;
 }

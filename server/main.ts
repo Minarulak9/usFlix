@@ -10,6 +10,7 @@ import { History } from './history.js'
 import { Chat, bucket } from './chat.js'
 import { Gifs } from './gifs.js'
 import { Surprises } from './surprises.js'
+import { Extras } from './extras.js'
 import { Online } from './online.js'
 import { Film } from './film.js'
 import { canPick, hasHelper, pickMovie } from './native.js'
@@ -88,7 +89,13 @@ const call = new Call(engine, () => publish())
 const sockets = new Map<string, Socket>()
 const clips = new Map<string, { meta: Note; bytes: Buffer }>()
 const gifs = new Gifs(process.env.USFLIX_GIFS)
-const chat = new Chat(gifs.has)
+const chat = new Chat((id) => extras.on && gifs.has(id))
+const newExtras = () =>
+  new Extras(() => {
+    room.state.settings.extras = false
+    publish()
+  })
+let extras = newExtras()
 const surprises: Surprises = new Surprises(history.db, process.env.USFLIX_SURPRISES, () => tellHost())
 
 // Addressed to the host's own devices. Nothing about plans is ever broadcast.
@@ -98,7 +105,7 @@ function tellHost() {
 function tellGifts() {
   for (const m of access.list()) sockets.get(m.id)?.emit('gifts', giftsFor(m))
 }
-const giftsFor = (m: Member) => (isHost(m) ? surprises.released : surprises.releasedTo(m.id))
+const giftsFor = (m: Member) => (isHost(m) ? surprises.delivered() : surprises.releasedTo(m.id))
 const author = (m: Member): Author => ({
   id: m.id,
   name: m.name,
@@ -121,6 +128,7 @@ function wave(wav: Buffer) {
   const top = Math.max(...peaks, 1500)
   return peaks.map((p) => Math.round((9 * p) / top))
 }
+const throughNgrok = (req: IncomingMessage) => req.headers.host !== local.slice(7)
 const notes = () => [...clips.values()].map((v) => v.meta)
 function allowed(req: IncomingMessage) {
   const { remote } = online,
@@ -300,46 +308,57 @@ app.get('/api/me', (req, res) => {
   if (m) m.since = Date.now()
   res.json(me)
 })
+// Everybody who may add a photo or a voice message, at a pace that people can keep up.
+const uploads = new WeakMap<Member, () => boolean>()
+const mayAdd: express.RequestHandler = (req, res, next) => {
+  const member = who(req)
+  if (!member) return res.sendStatus(401)
+  if (!extras.on) return res.sendStatus(409)
+  if (!uploads.has(member)) uploads.set(member, bucket(20, 60000))
+  if (!uploads.get(member)!()) return res.sendStatus(429)
+  next()
+}
+// Counts what a photo, GIF or voice message costs on its way in or out.
+function carry(req: IncomingMessage, bytes: Buffer) {
+  if (throughNgrok(req)) extras.count(bytes.length)
+  return bytes
+}
 app.get('/api/notes/:id', (req, res) => {
   const item = clips.get(req.params.id)
   if (!who(req) || !item) return res.sendStatus(404)
-  res.type('audio/wav').send(item.bytes)
+  res.type('audio/wav').send(carry(req, item.bytes))
 })
-app.post(
-  '/api/notes',
-  (req, res, next) => (who(req) ? next() : res.sendStatus(401)),
-  express.raw({ type: 'audio/wav', limit: 1050000 }),
-  (req, res) => {
-    const member = who(req),
-      b = req.body
-    if (
-      !member ||
-      !Buffer.isBuffer(b) ||
-      b.length < 46 ||
-      b.toString('ascii', 0, 4) !== 'RIFF' ||
-      b.toString('ascii', 8, 16) !== 'WAVEfmt ' ||
-      b.readUInt32LE(16) !== 16 ||
-      b.readUInt16LE(20) !== 1 ||
-      b.readUInt16LE(22) !== 1 ||
-      b.readUInt32LE(24) !== 16000 ||
-      b.readUInt16LE(34) !== 16 ||
-      b.toString('ascii', 36, 40) !== 'data' ||
-      b.readUInt32LE(40) !== b.length - 44
-    )
-      return res.sendStatus(400)
-    const meta: Note = {
-      id: key(),
-      by: author(member),
-      time: Date.now(),
-      seconds: (b.length - 44) / 32000,
-      wave: wave(b),
-    }
-    clips.set(meta.id, { meta, bytes: b })
-    while (clips.size > NOTE_LIMIT) clips.delete(clips.keys().next().value!)
-    io.emit('notes', notes())
-    res.json(meta)
-  },
-)
+app.post('/api/notes', mayAdd, express.raw({ type: 'audio/wav', limit: 1050000 }), (req, res) => {
+  const member = who(req),
+    b = req.body
+  if (
+    !member ||
+    !Buffer.isBuffer(b) ||
+    b.length < 46 ||
+    b.toString('ascii', 0, 4) !== 'RIFF' ||
+    b.toString('ascii', 8, 16) !== 'WAVEfmt ' ||
+    b.readUInt32LE(16) !== 16 ||
+    b.readUInt16LE(20) !== 1 ||
+    b.readUInt16LE(22) !== 1 ||
+    b.readUInt32LE(24) !== 16000 ||
+    b.readUInt16LE(34) !== 16 ||
+    b.toString('ascii', 36, 40) !== 'data' ||
+    b.readUInt32LE(40) !== b.length - 44
+  )
+    return res.sendStatus(400)
+  const meta: Note = {
+    id: key(),
+    by: author(member),
+    time: Date.now(),
+    seconds: (b.length - 44) / 32000,
+    wave: wave(b),
+  }
+  clips.set(meta.id, { meta, bytes: b })
+  while (clips.size > NOTE_LIMIT) clips.delete(clips.keys().next().value!)
+  io.emit('notes', notes())
+  carry(req, b)
+  res.json(meta)
+})
 // Introduces a device to the part that sends the movie. The movie itself never passes here.
 const mayFetch: express.RequestHandler = (req, res, next) => {
   if (!who(req)) return res.sendStatus(401)
@@ -375,7 +394,7 @@ app.get('/api/gifs/:id', async (req, res) => {
   if (!bytes) return res.sendStatus(404)
   // The ID is a content hash, so a preloaded copy can be reused for the evening.
   res.set('Cache-Control', 'private, max-age=14400')
-  res.type('image/gif').send(bytes)
+  res.type('image/gif').send(carry(req, bytes))
 })
 // Guests get the same answer whether or not a surprise exists.
 const hostOnly: express.RequestHandler = (req, res, next) => {
@@ -422,23 +441,24 @@ app.get('/api/photos/:id', async (req, res) => {
     ? await surprises.photo(req.params.id, isHost(member) ? undefined : member.id)
     : null
   if (!bytes) return res.sendStatus(404)
-  res.type('image/jpeg').send(bytes)
+  res.type('image/jpeg').send(carry(req, bytes))
 })
 app.post(
   '/api/pictures',
-  (req, res, next) => (who(req) ? next() : res.sendStatus(401)),
+  mayAdd,
   express.raw({ type: 'image/jpeg', limit: 2 * 1024 * 1024 }),
   (req, res) => {
     // The seat can be replaced while a photo is still uploading.
     const picture = who(req) && Buffer.isBuffer(req.body) ? chat.addPhoto(req.body) : null
     if (!picture) return res.sendStatus(400)
+    carry(req, req.body)
     res.json(picture)
   },
 )
 app.get('/api/pictures/:id', (req, res) => {
   const bytes = who(req) ? chat.photo(req.params.id) : null
   if (!bytes) return res.sendStatus(404)
-  res.type('image/jpeg').send(bytes)
+  res.type('image/jpeg').send(carry(req, bytes))
 })
 app.use(express.static('dist/site'))
 io.use((s, next) => {
@@ -618,7 +638,7 @@ setInterval(() => {
     .filter((p) => !isHost(p))
     .map((p) => ({ id: p.id, online: p.online, ready: active(state, p) }))
   surprises.pump(guests, (gift, done) => {
-    const socket = sockets.get(gift.to)
+    const socket = sockets.get(gift.to[0])
     if (!socket) return done(false)
     socket.timeout(5000).emit('gift', gift, (err: unknown, shown?: boolean) => {
       // A hidden page declines at once, so the host can still cancel between offers.
@@ -699,6 +719,7 @@ function endRoom() {
   for (const m of access.list()) dismiss(m, 'ended')
   online.close('Room ended. The link, PIN and messages were cleared.')
   room = new Room()
+  extras = newExtras()
   access = new Access()
   void film?.close()
   film = undefined
@@ -796,6 +817,7 @@ consoleApp.get('/room', async (_, res: Response) => {
       copies: share.copies((id) => room.find(id)?.name),
     },
     call: call.people,
+    extras: { used: extras.used, full: extras.full },
     places: history.places(),
     gifs: { ready: gifs.ids.length, skipped: gifs.skipped.slice(0, 5) },
   }
@@ -870,10 +892,10 @@ consoleApp.post('/name', json, (req, res) => {
   res.sendStatus(204)
 })
 consoleApp.post('/settings', json, (req, res) => {
-  const { control, approval, locked, call: calls } = req.body ?? {}
+  const { control, approval, locked, call: calls, extras: more } = req.body ?? {}
   if (
     (control !== undefined && control !== 'everyone' && control !== 'host') ||
-    [approval, locked, calls].some((v) => v !== undefined && typeof v !== 'boolean')
+    [approval, locked, calls, more].some((v) => v !== undefined && typeof v !== 'boolean')
   )
     return problem(res, 'invalid')
   if (control) room.state.settings.control = control
@@ -881,6 +903,10 @@ consoleApp.post('/settings', json, (req, res) => {
   if (locked !== undefined) access.locked = locked
   if (calls !== undefined) room.state.settings.call = calls
   if (calls === false) call.end()
+  if (more !== undefined) {
+    extras.turn(more)
+    room.state.settings.extras = more
+  }
   publish()
   res.sendStatus(204)
 })

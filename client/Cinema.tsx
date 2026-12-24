@@ -97,6 +97,7 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
   const subtitles = useSubtitles(video)
 
   const host = isHost({ seat }),
+    extras = state?.settings.extras ?? true,
     me = state?.people.find((x) => x.id === id),
     film = state?.film ?? null,
     c = state?.clock
@@ -168,10 +169,20 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
     setVolume((old) => (old === undefined ? old : level))
     video.current!.muted = !level
   }
-  // What this person chose, and less while somebody in the call talks.
+  // What this person chose, and less while somebody talks in the call or in a voice message.
+  const soften = room.listening ? 0.15 : call.lower ? 0.35 : 1
   useEffect(() => {
-    if (volume !== undefined) video.current!.volume = volume * (call.lower ? 0.35 : 1)
-  }, [volume, call.lower])
+    if (volume !== undefined) video.current!.volume = volume * soften
+  }, [volume, soften])
+  // iPhones cannot play it more quietly, so there the movie is silent for the voice message.
+  useEffect(() => {
+    const v = video.current!
+    if (!room.listening || volume !== undefined || v.muted) return
+    v.muted = true
+    return () => {
+      v.muted = false
+    }
+  }, [room.listening])
   useEffect(() => call.hush(talking), [talking, call.mic])
   useEffect(() => {
     reveal()
@@ -278,11 +289,11 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
       })
   }, [])
   useEffect(() => {
-    if (online) loadGifs()
-  }, [online])
+    if (online && extras) loadGifs()
+  }, [online, extras])
   const favorites = gifs.slice(0, GIF_PAGE).join()
   useEffect(() => {
-    if (!favorites) return
+    if (!favorites || !extras) return
     const queue = favorites.split(',')
     let stopped = false
     function next() {
@@ -297,7 +308,7 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
       stopped = true
       clearTimeout(timer)
     }
-  }, [favorites])
+  }, [favorites, extras])
   const heard = useCallback(() => popped && markNote(popped.id), [popped])
   const closePop = useCallback(() => room.pop(null), [])
   const closePanel = useCallback(() => openPanel(''), [])
@@ -660,7 +671,7 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
                 p().skip(seconds)
                 reveal()
               }}
-              talking={setTalking}
+              talking={extras ? setTalking : undefined}
               unreadChat={unreadChat}
               chat={() => openPanel('chat')}
               plan={host ? () => openPanel('surprises') : undefined}
@@ -728,10 +739,12 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
                 <ChatCircle weight={unreadChat ? 'fill' : 'regular'} />
                 {unreadChat ? 'New message' : 'Chat'}
               </button>
-              <HoldMic disabled={!online || testing} active={setTalking}>
-                <Microphone />
-                Hold to talk
-              </HoldMic>
+              {extras && (
+                <HoldMic disabled={!online || testing} active={setTalking}>
+                  <Microphone />
+                  Hold to talk
+                </HoldMic>
+              )}
               {call.allowed && call.phase === 'out' && !call.invited && (
                 <button onClick={call.join} disabled={!online || testing}>
                   <Phone />
@@ -761,6 +774,7 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
             gifts={room.gifts}
             gifs={gifs}
             online={online}
+            extras={extras}
             quiet={quiet}
             draft={draft}
             setQuiet={room.setQuiet}

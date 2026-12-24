@@ -1,5 +1,5 @@
 // Raised whenever a page and a server of different versions could misunderstand each other.
-export const PROTOCOL = 2
+export const PROTOCOL = 3
 // Watching devices, including the host's own. A remote control does not take a place.
 export const CAPACITY = 8
 export const NAME_LIMIT = 24
@@ -45,6 +45,8 @@ export type Settings = {
   share: boolean
   // People may talk to each other. Nobody is ever connected without joining.
   call: boolean
+  // Photos, GIFs and voice messages. They use the host's ngrok data.
+  extras: boolean
 }
 // Somebody who joined the call, with what they turned on.
 export type Caller = { id: string; mic: boolean; camera: boolean }
@@ -142,8 +144,10 @@ export type Surprise = {
   text: string
   photo?: string
   at: number | null
-  // The guest it is for. Empty means the only guest, and waits while there are several.
-  to?: string
+  // The guests it is for, chosen by the host. Empty means the only guest.
+  to?: string[]
+  // Who has it already.
+  got?: string[]
   status: 'draft' | 'scheduled' | 'skipped' | 'waiting' | 'received'
 }
 export type Plan = Pick<Surprise, 'id' | 'kind' | 'text' | 'photo' | 'at' | 'to'> & {
@@ -156,7 +160,8 @@ export type Gift = {
   text: string
   photo?: string
   time: number
-  to: string
+  // Guests find only themselves here. The host sees everybody who received it.
+  to: string[]
 }
 
 // The largest description of a connection that a browser may send.

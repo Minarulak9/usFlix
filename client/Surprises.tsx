@@ -13,6 +13,7 @@ import {
 import { giftLimits, kinds, type Kind, type Person, type Plan, type Surprise } from '../shared/room'
 import { giftNames, KindIcon, Reveal } from './Gifts'
 import { useVisibleArea } from './Chat'
+import { list } from './people'
 import { Photo } from './Photo'
 import { shrink, upload } from './picture'
 
@@ -26,6 +27,7 @@ const problems: Record<string, string> = {
   range: 'That is after the movie ends. Choose an earlier time.',
   busy: 'This surprise is already on its way.',
   full: 'You have 30 surprises. Delete one to add another.',
+  nobody: 'Choose who it is for.',
   missing: 'This surprise no longer exists.',
 }
 const states: Record<Surprise['status'], string> = {
@@ -78,6 +80,9 @@ function Editor({
       live.current = false
     }
   }, [])
+  // Somebody chosen earlier may have left since.
+  const people = guests.filter((g) => item.to?.includes(g.id)),
+    everyone = people.length === guests.length
   const change = (part: Partial<Edit>) => {
     set((old) => ({ ...old, ...part }))
     fail('')
@@ -91,14 +96,14 @@ function Editor({
   }
   async function save(mode: Plan['mode']) {
     work('Saving…')
-    const { id, kind, text, photo, to } = item
+    const { id, kind, text, photo } = item
     const plan: Plan = {
       id,
       kind,
       text,
       at: item.at || null,
       mode,
-      ...(to && guests.some((g) => g.id === to) ? { to } : {}),
+      ...(people.length ? { to: people.map((g) => g.id) } : {}),
       ...(kind === 'photo' && photo ? { photo } : {}),
     }
     const problem = await call('POST', '', plan)
@@ -118,7 +123,7 @@ function Editor({
   const complete = item.kind === 'hearts' || (item.kind === 'letter' ? !!item.text.trim() : !!item.photo)
   const locked = !online || !!busy
   // With one guest there is nothing to choose.
-  const nobody = guests.length > 1 && !guests.some((g) => g.id === item.to)
+  const nobody = guests.length > 1 && !people.length
   if (preview)
     return (
       <div className="plannerBody">
@@ -130,7 +135,7 @@ function Editor({
               text: item.text,
               photo: item.photo,
               time: 0,
-              to: '',
+              to: [],
             }}
             close={() => show(false)}
           />
@@ -166,17 +171,33 @@ function Editor({
         <fieldset>
           <legend>Who is it for?</legend>
           <div className="kinds for">
+            <button
+              type="button"
+              aria-pressed={everyone}
+              onClick={() => change({ to: everyone ? [] : guests.map((g) => g.id) })}
+            >
+              Everyone
+            </button>
             {guests.map((g) => (
               <button
                 type="button"
                 key={g.id}
-                aria-pressed={item.to === g.id}
-                onClick={() => change({ to: g.id })}
+                aria-pressed={people.includes(g)}
+                onClick={() =>
+                  change({
+                    to: (people.includes(g) ? people.filter((x) => x !== g) : [...people, g]).map(
+                      (x) => x.id,
+                    ),
+                  })
+                }
               >
                 {g.name}
               </button>
             ))}
           </div>
+          {people.length > 1 && (
+            <p className="empty">Each of them gets it separately. People who join later do not.</p>
+          )}
         </fieldset>
       )}
       {item.kind === 'photo' && (
@@ -304,10 +325,17 @@ export const Planner = memo(function Planner({
   const create = (kind: Kind, timed: boolean) =>
     open({ id: crypto.randomUUID(), kind, text: '', at: null, timed })
   const label = (s: Surprise) => {
-    const name = guests.find((g) => g.id === s.to)?.name
+    const named = (ids?: string[]) => guests.filter((g) => ids?.includes(g.id)).map((g) => g.name),
+      name = list(named(s.to)),
+      left = named(s.to?.filter((who) => !s.got?.includes(who)))
     if (!name && guests.length > 1 && (s.status === 'scheduled' || s.status === 'waiting'))
       return 'Choose who it is for'
-    return [name && guests.length > 1 ? 'For ' + name : '', states[s.status]].filter(Boolean).join(' · ')
+    return [
+      name && guests.length > 1 ? 'For ' + name : '',
+      s.status === 'waiting' && s.got?.length ? 'Waiting for ' + list(left) : states[s.status],
+    ]
+      .filter(Boolean)
+      .join(' · ')
   }
   const row = (s: Surprise) => (
     <button

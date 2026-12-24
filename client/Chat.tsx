@@ -13,7 +13,7 @@ import {
 } from '@phosphor-icons/react'
 import { TEXT_LIMIT, same, type Author, type Emoji, type Gift, type Note } from '../shared/room'
 import type { Content, Entry } from './conversation'
-import { Avatar } from './people'
+import { Avatar, list } from './people'
 import { Keepsake } from './Gifts'
 import { Photo } from './Photo'
 import { shrink, upload } from './picture'
@@ -54,6 +54,8 @@ type Props = {
   gifts: Gift[]
   gifs: string[]
   online: boolean
+  // Whether the host allows photos, GIFs and voice messages.
+  extras: boolean
   quiet: boolean
   draft: RefObject<string>
   setQuiet: (v: boolean) => void
@@ -78,7 +80,10 @@ export const Chat = memo(function Chat(p: Props) {
   const [picked, pick] = useState<{ url: string; blob: Blob } | null>(null),
     [work, setWork] = useState<'' | 'opening' | 'sending'>(''),
     [problem, setProblem] = useState('')
-  const live = useRef(true)
+  const live = useRef(true),
+    extras = useRef(p.extras)
+  extras.current = p.extras
+  const tab = p.extras ? tray : tray && 'emoji'
   useEffect(() => {
     live.current = true
     return () => {
@@ -112,7 +117,11 @@ export const Chat = memo(function Chat(p: Props) {
         pick(null)
       }
     } catch {
-      setProblem('Photo not sent. Check your connection and tap send again.')
+      setProblem(
+        extras.current
+          ? 'Photo not sent. Check your connection and tap send again.'
+          : 'Photo not sent. The host turned photos off.',
+      )
     }
     setWork('')
   }
@@ -192,7 +201,9 @@ export const Chat = memo(function Chat(p: Props) {
               <div key={e.id} className={'message ' + (p.me.host ? 'mine' : '')}>
                 {!p.me.host && <Avatar by={host} />}
                 <div>
-                  {p.me.host && <span className="by">For {p.nameOf(e.present.to)}</span>}
+                  {p.me.host && (
+                    <span className="by">For {list(e.present.to.map(p.nameOf).sort())}</span>
+                  )}
                   <Keepsake gift={e.present} />
                   <time>{clock(e.time)}</time>
                 </div>
@@ -243,7 +254,7 @@ export const Chat = memo(function Chat(p: Props) {
         <div className="field">
           <button
             type="button"
-            aria-label="Emoji and GIFs"
+            aria-label={p.extras ? 'Emoji and GIFs' : 'Emoji'}
             aria-expanded={!!tray}
             onClick={() => (tray ? openTray('') : show('emoji'))}
           >
@@ -259,7 +270,7 @@ export const Chat = memo(function Chat(p: Props) {
             onFocus={() => openTray('')}
             onChange={(e) => type(e.target.value)}
           />
-          {!text && !picked && (
+          {!text && !picked && p.extras && (
             <label className="addPhoto">
               <ImageSquare aria-hidden="true" />
               <span className="sr-only">Send a photo</span>
@@ -277,11 +288,11 @@ export const Chat = memo(function Chat(p: Props) {
             </label>
           )}
         </div>
-        {text.trim() || picked ? (
+        {text.trim() || picked || !p.extras ? (
           <button
             className="round"
             aria-label={picked ? 'Send photo' : 'Send message'}
-            disabled={!!picked && (!!work || !p.online)}
+            disabled={picked ? !!work || !p.online : !text.trim()}
             // Keep the keyboard open between messages.
             onMouseDown={(e) => e.preventDefault()}
           >
@@ -295,15 +306,17 @@ export const Chat = memo(function Chat(p: Props) {
       </form>
       {tray && (
         <div className="tray">
-          <div className="tabs">
-            <button aria-pressed={tray === 'emoji'} onClick={() => show('emoji')}>
-              Emoji
-            </button>
-            <button aria-pressed={tray === 'gifs'} onClick={() => show('gifs')}>
-              GIFs
-            </button>
-          </div>
-          {tray === 'emoji' ? (
+          {p.extras && (
+            <div className="tabs">
+              <button aria-pressed={tab === 'emoji'} onClick={() => show('emoji')}>
+                Emoji
+              </button>
+              <button aria-pressed={tab === 'gifs'} onClick={() => show('gifs')}>
+                GIFs
+              </button>
+            </div>
+          )}
+          {tab === 'emoji' ? (
             <>
               <QuickEmoji react={p.react} disabled={!p.online} />
               <p className="empty">Floats over the movie for everyone</p>

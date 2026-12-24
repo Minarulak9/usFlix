@@ -55,18 +55,18 @@ When people are ready, start the movie from the dashboard or from your own devic
 | Subtitles, speed, double-tap skipping | Open **Options** |
 | Chat, emoji, GIFs | Tap the speech bubble |
 | Send a voice message | Hold the microphone, speak, then let go. Slide away to cancel |
-| Hear a voice message | Tap it. With two people the movie waits. In a bigger group only your own sound is muted |
+| Hear a voice message | Tap it. With two people the movie waits. In a bigger group only your own movie gets quieter |
 | Send a photo | In chat, tap the picture icon, choose a photo, then send |
 | Talk to each other | Tap **Call**, then **Unmute** or **Start camera**. Headphones avoid an echo |
 | Take a break | Tap **Break** |
 | Stop accidental taps | Tap the lock in cinema view |
 | Come back after a phone call | Tap **Rejoin the movie** |
 
-**Secret surprises, only on your own phone or PC view:** tap **Surprises**. Choose hearts, a letter or a photo, who it is for, then **Right away** or **At a movie time**. Nobody sees anything until it arrives, and only that person gets it.
+**Secret surprises, only on your own phone or PC view:** tap **Surprises**. Choose hearts, a letter or a photo, who it is for (one person, several or everyone), then **Right away** or **At a movie time**. Nobody sees anything until it arrives, and only the people you chose get it.
 
 ## You decide who is in the room
 
-On the dashboard you can remove a person, lock the room, let each person in yourself, allow only yourself to pause and skip, or turn calls off. **New link** stops the old link and PIN. People already inside stay.
+On the dashboard you can remove a person, lock the room, let each person in yourself, allow only yourself to pause and skip, or turn calls off. Photos, GIFs and voice messages use your ngrok data. The dashboard shows how much, and turns them off at 200 MB. You can turn them on again. **New link** stops the old link and PIN. People already inside stay.
 
 ## When you finish
 

@@ -7,6 +7,7 @@ A Windows host picks one video, shares a private room link and a four-digit PIN,
 ## How to use this plan
 
 - [Product decisions and the complete user journey](#product-decisions)
+- [Creator credit and personal-use rights](#creator-credit-and-personal-use-rights)
 - [System design and privacy boundaries](#system-design)
 - [Build order and dependencies](#build-order)
 - [Phase 1 — Prove the difficult parts](#phase-1)
@@ -40,6 +41,31 @@ A Windows host picks one video, shares a private room link and a four-digit PIN,
 | Cost | No required paid calling or file-transfer service in the base design. Internet usage, ngrok quotas and possible distribution costs still apply. |
 
 **The limits matter.** A room can open successfully through ngrok while a direct file or call connection fails. Without external discovery or relay servers, expect the most reliable results on the same network. Some separate networks will have no usable path. A remote viewer with a matching copy can still use synchronized playback. Do not market downloads or calls as working on every network.
+
+### Creator credit and personal-use rights
+
+**Planned policy.** Minarul Hoque is the creator of UsFlix. People can use the app for free with friends. Anyone who wants to sell it, bundle it with a paid product, offer it as a paid service or distribute a rebranded copy must first obtain written permission from the rights holder. Giving credit alone does not grant commercial permission.
+
+**Proposed credit for the installer, About screen and project documentation**
+
+> UsFlix · Created by Minarul Hoque
+>
+> © 2026 Minarul Hoque. All rights reserved.
+>
+> Free for personal, non-commercial use.
+
+Confirm the rights holder, applicable years, contact address and final wording before publication. This section describes future licensing work. It does not itself grant a license, record acceptance or change repository access.
+
+| Activity | Intended terms for UsFlix |
+|---|---|
+| Download, install on personal devices, host private movie nights and join friends | Allow at no charge for personal, non-commercial use. |
+| Share the official download link and room invitations | Allow. Keep credentials and private room details out of public release materials. |
+| Mirror the installer, redistribute modified builds, sell access or bundle UsFlix with another product | Require prior written permission, subject to applicable law and existing rights. |
+| Remove or replace the creator credit, claim authorship of UsFlix, or present an unofficial build as official | Prohibit misleading claims and require preservation of attribution in authorized copies. |
+| Reuse third-party libraries, artwork or other separately licensed materials | Follow each component's own license. Preserve required notices and any rights those terms grant. |
+| Share a movie or other user content | Users retain their own rights. The app license grants no permission to distribute someone else's media. |
+
+**Scope.** Apply the proprietary terms only to material the rights holder controls. Document original contributions, third-party assets and AI-assisted artwork separately. Preserve independent creators' rights, legal exceptions and prior grants. Copyright protection and authorship rules vary by jurisdiction. The plan does not claim exclusive rights over the idea of synchronized watching. See [WIPO's copyright overview](https://www.wipo.int/en/web/copyright).
 
 ### Room defaults
 
@@ -159,6 +185,13 @@ The first useful milestone is phase 4. A group can watch local files together ev
 - [ ] Prototype the [approved installer layout](design/installer-preview/INSTALLER-MOCKUP.md) in the setup process itself. Check whether a custom NSIS page can render the artwork, accessible controls and live progress before WebView2 is available. If a separate setup window is needed, keep the single-EXE distribution and test cancellation and failure reporting end to end.
 - [ ] Review the [ngrok SDK license](https://github.com/ngrok/ngrok-javascript) separately from the [service terms](https://ngrok.com/tos). Confirm with ngrok how the own-account distribution clause applies to the embedded SDK. Resolve any required permission or supported integration before distributing it publicly.
 
+**Ownership and licensing review**
+
+- [ ] Keep dated source history, original design files, artwork provenance and contributor permissions. Confirm which rights Minarul Hoque holds before applying the notice. Review the name and heart-and-play logo for conflicting marks and consider trademark registration in intended markets.
+- [ ] Prepare a proprietary personal-use `LICENSE` for project-owned materials, a `COPYRIGHT` notice, a versioned `EULA.md` for the distributed app and `THIRD_PARTY_NOTICES.md` for bundled dependencies. Define whether the source license permits personal local builds. Have the terms reviewed for the intended jurisdictions before distribution.
+- [ ] Add the creator line, official download link, license summary and a contact method for commercial permissions to the README. Keep the terms consistent across the source, installer and app.
+- [ ] Decide separately whether to make the source private and publish installers, notices and checksums through a public releases repository. Change visibility only with explicit owner approval. [GitHub's repository licensing guidance](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository) explains public viewing and forking rights and why existing copies can remain after a visibility change.
+
 **Evidence so far.** The existing build and 27 tests passed with test files run serially. Parallel runs had timing failures. A third client reusing the guest invite received HTTP 403. Two 2 MiB transfers succeeded inside one desktop browser using test data. These checks have not validated Pion, real ngrok, separate networks, physical phones or full-length progressive playback.
 
 **Exit decision.** Produce a device-by-network results table and a list of supported playback modes. If separate-network tests fail in strict mode, explicitly label remote transfers and calls as best effort. If reliable remote media is essential, present the separate decision to permit optional STUN for discovery and TURN for relaying. Do not enable them silently. Continue work on group playback with local copies.
@@ -186,6 +219,7 @@ The first useful milestone is phase 4. A group can watch local files together ev
 **Primary areas.** [Current dashboard](server/desk.html), [dashboard behavior](server/desk.js), [startup](server/startup.ts), [address management](server/address.ts), [history](server/history.ts), plus a new Tauri shell.
 
 - [ ] Build the local home view around Create Room, Join Room, Continue Watching, Settings and server status. Retain the visual style of the existing player. Share reusable React components between desktop and browser views.
+- [ ] Add **Settings → About & credits** on desktop and an accessible **About UsFlix** entry for browser guests. Display the creator, copyright, installed version, personal-use terms, commercial permission contact and third-party notices. Keep the credit accessible without an overlay on the movie. Make the installed terms readable offline.
 - [ ] Use a native single-file picker. Open the file read-only, inspect size, seekability, duration, tracks and sampled fingerprint, and preview picture and sound. Handle cancel, missing files and removable drives cleanly. Never copy or rewrite the whole movie to start a room.
 - [ ] Generate a versioned movie descriptor. Only the local service knows the file path. Present an editable display title so the host can keep the original filename private. Replacing the movie requires confirmation and invalidates old buffers, grants and readiness.
 - [ ] Provide a private local playback source with seek support. If using loopback byte-range requests, scope them to a single file and local authenticated session. Never register this route on the public listener.
@@ -354,6 +388,14 @@ Use the [five-screen mockup and artwork map](design/installer-preview/INSTALLER-
 - [ ] Provide install options, a desktop shortcut choice, optional Windows startup and privacy details. Explain the link and PIN, downloads off by default, opt-in calls and ngrok's role. Setup must not request movie, camera, microphone or ngrok credentials.
 - [ ] Rotate slides during installation with manual navigation and reduced-motion support. Drive the checklist, progress, details and cancellation from installer events. Show useful errors and recovery steps on failure. Never delay completion for a slide. Offer Open UsFlix only once installation succeeds.
 
+### License acceptance and publisher identity
+
+- [ ] Extend the approved welcome and completion screens with a small, legible **Created by Minarul Hoque** line in the controls panel. Keep the original artwork and slideshow intact. Use live text so it scales with Windows accessibility settings.
+- [ ] Add a **Review license** step before writing app files. Show the personal-use summary, creator notice, versioned agreement, third-party notices and a way to save the text. Require an initially unchecked **I agree to the license terms** choice before Install becomes available. Allow Back and Decline. Declining exits without installing or starting the app.
+- [ ] Store the accepted agreement version and time locally for the Windows user. Never send an acceptance record to a server. Reopen the review step when terms materially change. If an upgrade is declined, leave the previous working installation intact.
+- [ ] Set Windows product name, author or publisher details, file version and legal copyright on the installer and UsFlix executables. Match the displayed signer to the actual certificate. Never show a verified-publisher badge on an unsigned build.
+- [ ] Sign and timestamp official Windows builds, verify signatures with [Microsoft SignTool](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool), and publish SHA-256 checksums for the final signed artifacts alongside the official download. Keep signing keys out of the repository and installer. Signatures help identify official builds and detect changes. They cannot prevent copying or resale.
+
 ### Packaging and lifecycle
 
 - [ ] Package the React build, local assets, pinned supported Node runtime, server dependencies, SQLite support, native ngrok dependency and Go/Pion helper. Use [Tauri sidecars](https://v2.tauri.app/develop/sidecar/) and a [Windows NSIS installer](https://v2.tauri.app/distribute/windows-installer/). Confirm runtime architecture, WebView2 availability and media support. Provide an offline prerequisite path so app setup does not require an extra network service.
@@ -383,6 +425,8 @@ Use the [five-screen mockup and artwork map](design/installer-preview/INSTALLER-
 
 **Installer visual acceptance.** Compare the packaged installer against [all five approved screens](design/installer-preview/INSTALLER-MOCKUP.md) at 100%, 125%, 150% and 200% Windows scaling. Verify each illustration stays sharp and correctly framed with no visible seams or clipped text. Test offline artwork loading, keyboard focus, reduced motion, privacy and options dialogs, cancellation, failure, quick completion and a slow install. Record reference screenshots and any intentional deviations.
 
+**Rights and attribution acceptance.** Capture the updated welcome, license review, completion and About screens. Compare the creator name and notice with the README, installed documents and Windows file properties. Test fresh acceptance, decline, unchanged and changed agreements during upgrades, and offline access to the exact accepted text. Verify every shipped component against the release notices. Confirm valid signatures and matching checksums on official downloads, and verify that a deliberately altered test copy fails verification. Keep unresolved ownership, attribution or redistribution issues on the release checklist until resolved.
+
 ## Release checklist
 
 ### Minimum test matrix
@@ -399,6 +443,7 @@ Use the [five-screen mockup and artwork map](design/installer-preview/INSTALLER-
 | Performance | 20-minute drift distribution, full movie, host upload and CPU, phone heat, several successive sessions, no unbounded queues |
 | Windows lifecycle | Fresh install, old data import, second launch, tray, PC display off, sleep and wake, helper failure, upgrade, rollback and uninstall |
 | Privacy and quota | No keys in diagnostics, no guest access to paths, no extra app services in strict mode, no movie or live call data on ngrok |
+| Creator rights and distribution | Reviewed license and EULA, consistent Minarul Hoque credit, offline notices, tested consent and decline, verified signer and published checksums |
 
 ### Release decisions and fallbacks
 

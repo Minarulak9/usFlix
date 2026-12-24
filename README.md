@@ -139,3 +139,17 @@ The [ready screen](design/phase-2/ready.png), [landscape controls](design/phase-
 | `data/` | Local database and runtime files |
 
 Keep movie files outside the project.
+
+## Windows setup program
+
+`npm.cmd run app` and then `npm.cmd run setup` make `UsFlix-<version>-Setup.exe` in `dist/app`. It installs for one Windows account and needs no administrator rights. Installing a newer version over an old one keeps your saved places and your ngrok key. To remove UsFlix, use **Settings → Apps** in Windows.
+
+The setup is not signed yet, so Windows may warn about an unknown publisher. Compare the file with the SHA-256 checksum that comes with it.
+
+## Creator and license
+
+Created by **Minarul Hoque**. © 2026 Minarul Hoque. All rights reserved.
+
+UsFlix is free for personal, non-commercial use. Selling it, offering it as part of a paid product or service, or publishing your own version needs written permission. See [LICENSE.txt](LICENSE.txt).
+
+Parts by others keep their own licenses. `npm.cmd run app` collects their full texts in `THIRD-PARTY-NOTICES.txt`, next to `UsFlix.exe`.

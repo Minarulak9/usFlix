@@ -12,6 +12,14 @@ const root = join(tools, 'go', 'go'),
   go = portable ? own : 'go'
 export const hasGo = () => portable || spawnSync('go', ['version']).status === 0
 
+// Reads something from Go, for example which modules a program contains.
+export const goSays = (...args) =>
+  execFileSync(go, args, {
+    cwd: 'helper',
+    encoding: 'utf8',
+    env: { ...process.env, ...(portable ? { GOROOT: root, GOPATH: join(tools, 'gopath') } : {}) },
+  }).trim()
+
 export function buildHelper(out) {
   execFileSync(
     go,

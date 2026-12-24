@@ -71,6 +71,24 @@ Do not run two of these at the same time. They rebuild `dist/` or need the whole
 - One reaction is one message and shows six emojis. Holding sends two messages each second, below the server's limit of 20 in five seconds.
 - Letters use the Caveat font (OFL-1.1). It is loaded only when a letter opens, 51 kB, once for each device. Letters in other scripts, such as Bengali, use the font of the device.
 
+## The setup program
+
+- `npm run setup`, after `npm run app`, makes `dist/app/UsFlix-<version>-Setup.exe` and its checksum. It needs NSIS (`makensis`), a C compiler for 32-bit Windows programs and a browser for drawing the pictures. `USFLIX_NSIS`, `USFLIX_CC` and `USFLIX_BROWSER` name others. `--fast` skips compression, for trying things.
+- `installer/setup.nsi` holds the pages and the copying. `installer/draw.mjs` draws buttons, icons and artwork for display scaling from 100 to 200%. `installer/pictures.c` is a small plugin for the moving pictures, the percentage and a Cancel button that works during copying.
+- A new version goes into `next` first. Then the old parts move to `previous` and the new ones take their place. When anything fails, everything moves back. An interrupted setup is repaired by the next one.
+- Setup never ends a running UsFlix. It asks the person to exit it.
+- `LICENSE.txt` says "License terms, version 1". Raise that number only when the terms really change, because everybody is then asked again. The accepted version and time are under `HKCU\Software\UsFlix` and never leave the PC.
+- "Start with Windows" in setup writes the same registry entry as the menu in the app. Keep both the same.
+- `/S` installs without a window. It needs `/AGREE` when the terms were not accepted before. Exit code 3 means they were not, 4 means UsFlix is open.
+- Uninstalling keeps the saved data unless the person ticks the box. It removes only what setup created.
+- Tried with Wine, not yet on a real Windows: install, cancel, update, a blocked update, an interrupted setup, uninstall, 100 and 150% scaling. The setup is not signed, so Windows shows an "unknown publisher" warning.
+
+## License texts
+
+- `LICENSE.txt` holds the terms for UsFlix. A lawyer has not read it.
+- `tools/notices.mjs` writes `THIRD-PARTY-NOTICES.txt` for each build, from the parts themselves. The build stops when a part has no text. `tools/licenses/` holds the few texts that do not come with their part.
+- The ngrok program file contains more Rust parts, which ngrok does not list. Whether ngrok allows public distribution with hosts' own accounts is still open. The question to send is in `lab/RESULTS.md`.
+
 ## First test of the Windows app
 
 - [ ] `UsFlix.exe` opens the dashboard without a console window. Choosing a movie shows the Windows file window in front.

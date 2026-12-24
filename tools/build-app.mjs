@@ -14,6 +14,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { notices } from './notices.mjs'
 
 const windows = process.platform === 'win32',
   out = resolve('dist/app/UsFlix'),
@@ -24,6 +25,10 @@ const windows = process.platform === 'win32',
 const node = {
   url: 'https://nodejs.org/dist/v26.15.1/win-x64/node.exe',
   sha256: 'b1ace379282a421fdd144e7b4b6870bec23daba268f8919e3405b307d7c5500e',
+}
+const nodeLicense = {
+  url: 'https://raw.githubusercontent.com/nodejs/node/v26.15.1/LICENSE',
+  sha256: '1566d3e45ef9276ddbf693d9eb7e4fa60d25261c13f9feebb800158294d88cc8',
 }
 // The ngrok part needs this Microsoft file, which a new Windows does not have. Python's official
 // package holds it unchanged, with Microsoft's signature.
@@ -69,7 +74,8 @@ async function fetched({ url, sha256 }, name) {
   fail('The downloaded ' + name + ' is not the expected one, so it was not used.')
 }
 const nodeFile = await fetched(node, 'node.exe'),
-  pythonFile = await fetched(python, 'python.zip')
+  pythonFile = await fetched(python, 'python.zip'),
+  nodeText = await fetched(nodeLicense, 'node-license.txt')
 
 rmSync(out, { recursive: true, force: true })
 mkdirSync(runtime, { recursive: true })
@@ -99,6 +105,18 @@ const ngrok = join(runtime, 'node_modules/@ngrok/ngrok-win32-x64-msvc'),
 if (windows) run('tar.exe', ['-x', '-f', pythonFile, '-C', ngrok, '--strip-components=1', inside])
 else run('unzip', ['-qoj', pythonFile, inside, '-d', ngrok])
 writeFileSync(join(runtime, 'package.json'), JSON.stringify(plan, null, 2) + '\n')
+// The terms and the credits, next to the program where people find them.
+copyFileSync('LICENSE.txt', join(out, 'LICENSE.txt'))
+writeFileSync(
+  join(out, 'THIRD-PARTY-NOTICES.txt'),
+  notices({
+    nodeText,
+    nodeVersion: node.url.match(/v([\d.]+)/)[1],
+    helper: resolve(helper),
+    gnu: !!target.length,
+    target: target[1] ?? 'x86_64-pc-windows-msvc',
+  }),
+)
 // From here on the server accepts no test settings. See server/setup.ts.
 writeFileSync(join(runtime, 'installed.json'), JSON.stringify({ version }) + '\n')
 

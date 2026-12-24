@@ -27,6 +27,7 @@ import {
 } from '../shared/room'
 import { Brand } from './Brand'
 import { useCall } from './call/useCall'
+import { useDrag } from './call/useDrag'
 import { CallBar, CallInvite, CallOptions } from './CallBar'
 import { Chat } from './Chat'
 import { useDownload } from './download/useDownload'
@@ -34,6 +35,7 @@ import { Getting, size } from './Getting'
 import { GiftLayer } from './Gifts'
 import { Options, type DoubleTap } from './Options'
 import { Avatar, list, PersonRow } from './people'
+import { morph } from './morph'
 import { Photo } from './Photo'
 import { Floats, GIF_PAGE, gifUrl, QuickEmoji } from './Reactions'
 import { Controls, time, useWakeLock } from './Screen'
@@ -87,6 +89,7 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
     [talking, setTalking] = useState(false),
     [options, openOptions] = useState(false),
     [trouble, setTrouble] = useState(''),
+    [enlarged, enlarge] = useState(false),
     [heardNote, markNote] = useState(''),
     [read, markRead] = useState(''),
     [skippedSeen, noteSkipped] = useState(0),
@@ -141,6 +144,20 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
     const outcome = await p().command(action, more)
     setTrouble('error' in outcome ? problems[outcome.error] : '')
   }
+  // The call fills the screen. Nobody watches the movie then, so it waits for everyone.
+  const big = enlarged && call.phase === 'in',
+    drag = useDrag(wide && !big, turned)
+  function resizeCall(on: boolean) {
+    morph(() => enlarge(on))
+    if (on && playing && can) void command('pause')
+  }
+  useEffect(() => {
+    if (call.phase !== 'in') enlarge(false)
+  }, [call.phase])
+  // As soon as somebody continues the movie, it needs the screen again.
+  useEffect(() => {
+    if (playing && big) morph(() => enlarge(false))
+  }, [playing])
   useEffect(() => {
     if (!trouble) return
     const timer = setTimeout(() => setTrouble(''), 4000)
@@ -237,7 +254,8 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
     function key(e: KeyboardEvent) {
       if (e.defaultPrevented || document.querySelector('dialog[open]')) return
       if (e.key === 'Escape') {
-        if (panel) openPanel('')
+        if (big) resizeCall(false)
+        else if (panel) openPanel('')
         else if (locked) lock(false)
         else if (wide) leave()
         return
@@ -527,6 +545,13 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
       </>
     )
   }
+  const callBar = state && (
+    <CallBar
+      {...{ call, state, id, big }}
+      resize={resizeCall}
+      movie={!active ? '' : playing ? 'The movie goes on' : 'Movie paused'}
+    />
+  )
   return (
     <main
       className={(wide ? 'wide ' : '') + (turned && !panel ? 'turned ' : '') + (panel ? 'chatting' : '')}
@@ -562,6 +587,7 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
           />
           <header className="row justify-between">
             <Brand />
+            {wide && <b className="filmName">{title}</b>}
             <span
               aria-live="polite"
               className={'badge ' + (online && !different && !slow ? 'good' : '')}
@@ -609,7 +635,8 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
               </div>
             )}
           </div>
-          {room.reveals[0] && !testing && (
+          {/* Behind the large call nobody would see it, so there it waits. */}
+          {room.reveals[0] && !testing && (!big || wide) && (
             <GiftLayer
               key={room.reveals[0].id}
               gift={room.reveals[0]}
@@ -624,7 +651,7 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
               }}
             />
           )}
-          {held && active ? (
+          {held && active && !big ? (
             <div className="rejoin">
               <p>This device stopped. {playing ? 'The movie goes on.' : 'The movie is paused.'}</p>
               <button className="main" onClick={() => p().rejoin()}>
@@ -642,12 +669,16 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
             </button>
           )}
           {wide && state && (
-            <div className="callOver">
+            <div
+              className={'callOver' + (big ? ' filled' : '')}
+              {...drag}
+              onClick={() => !big && reveal()}
+            >
               {!quiet && <CallInvite call={call} state={state} />}
-              <CallBar call={call} state={state} id={id} />
+              {callBar}
             </div>
           )}
-          {active && (
+          {active && !(big && wide) && (
             <Controls
               playing={playing}
               online={online}
@@ -720,7 +751,7 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
           {!over && !wide && state && (
             <>
               <CallInvite call={call} state={state} />
-              <CallBar call={call} state={state} id={id} />
+              {callBar}
             </>
           )}
           {steps()}

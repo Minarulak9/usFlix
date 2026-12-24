@@ -171,20 +171,80 @@
 .giftDialog {
   overflow-y: auto;
 }
-/* A letter unfolds like paper. */
+/* A letter opens like an envelope with paper inside. */
 .giftDialog.letter {
-  background: linear-gradient(160deg, #fffaf5, #fbe9e6);
-  color: #40222e;
+  width: min(92%, 400px);
+  padding: 0 0 26px;
   border: 0;
-  box-shadow: 0 24px 80px #000a;
-}
-.giftDialog.letter {
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at 12% 96%, #ffc9d566, transparent 38%),
+    radial-gradient(circle at 92% 70%, #ffd9c766, transparent 34%),
+    linear-gradient(170deg, #fffcf7, #fdeeea);
+  color: #40222e;
+  box-shadow:
+    0 30px 90px #000b,
+    0 0 60px #ff638733;
   transform-origin: 50% 0;
   animation: unfold 0.6s var(--spring);
+}
+.letter .sheetTop {
+  position: relative;
+  display: block;
+  margin: 0;
+  padding: 116px 24px 0;
+  text-align: center;
+}
+/* The flap of the envelope, seen from inside. */
+.letter .sheetTop::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 82px;
+  background: linear-gradient(#ffb3c3, #ff7f9b);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.letter .sheetTop button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  color: #6b2338;
+}
+.letter .wax {
+  position: absolute;
+  top: 55px;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  margin-left: -25px;
+  border-radius: 48% 52% 50% 50% / 52% 48% 52% 48%;
+  background: radial-gradient(circle at 35% 28%, #f2587a, #b3213f 72%);
+  box-shadow:
+    inset 0 0 0 4px #ffffff24,
+    0 5px 14px #8f1c3a73;
+  color: #ffe3e9;
+  animation: stamp 0.5s var(--spring) 0.35s backwards;
+}
+.wax svg {
+  width: 23px;
+  height: 23px;
+}
+@keyframes stamp {
+  from {
+    opacity: 0;
+    scale: 1.9;
+  }
 }
 .giftDialog h2 {
   color: #c33e60;
   font-size: 18px;
+}
+.giftDialog.letter h2 {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
 }
 .giftDialog p {
   margin-top: 6px;
@@ -195,6 +255,33 @@
     serif;
   padding-bottom: 6px;
   animation: write 0.9s ease-out 0.25s backwards;
+}
+.giftDialog.letter p {
+  --rule: 36px;
+  min-height: calc(var(--rule) * 3);
+  margin: 12px 26px 0;
+  padding: 0;
+  background: repeating-linear-gradient(
+    transparent 0 calc(var(--rule) - 1px),
+    #c33e6026 calc(var(--rule) - 1px) var(--rule)
+  );
+  font:
+    500 26px/36px Caveat,
+    Georgia,
+    serif;
+}
+/* The closed envelope over the movie is made of the same paper. */
+.giftCard.letter {
+  border-color: #fff;
+  background: linear-gradient(150deg, #fffaf5, #ffe1e4);
+  color: #40222e;
+}
+.giftCard.letter small {
+  color: #8a4a5e;
+}
+.giftCard.letter .seal {
+  background: radial-gradient(circle at 35% 28%, #f2587a, #b3213f 72%);
+  color: #ffe3e9;
 }
 @keyframes unfold {
   from {
@@ -316,6 +403,7 @@
   text-overflow: ellipsis;
 }
 .planRow em {
+  font-style: normal;
   position: static;
   font-size: 12px;
   color: var(--dim);

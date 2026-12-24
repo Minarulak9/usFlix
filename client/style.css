@@ -237,14 +237,18 @@ i {
   padding: 8px 12px 4px;
 }
 .controls button svg {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
 }
-em {
+.controls em {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding-top: 2px;
   font-size: 9px;
   font-style: normal;
-  position: absolute;
-  top: 18px;
+  line-height: 1;
 }
 .timer {
   font-size: 12px;

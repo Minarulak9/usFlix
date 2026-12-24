@@ -151,6 +151,85 @@ test('a call leaves the movie and voice messages alone', async ({ browser }) => 
     .toBeLessThan(0.3)
 })
 
+test('the call fills the screen while the movie waits, and moves over the picture', async ({
+  browser,
+}) => {
+  await room(4476)
+  const sideways = { viewport: { width: 800, height: 375 } }
+  const host = await joinPc(browser, s.pc, { prepare }),
+    sam = await guest(browser, 'Sam')
+  pages.push(host)
+  await getReady(sam, clip)
+  await getReady(host)
+  await start(host)
+  await expect.poll(() => at(sam), { timeout: 15000 }).toBeGreaterThan(0.5)
+  await joinCall(sam, 'Call')
+  await joinCall(host)
+  await press(sam, 'Start camera')
+  await press(host, 'Start camera')
+  await expect(tile(sam, 'Host').locator('video')).toBeVisible({ timeout: 15000 })
+  await sam.setViewportSize(sideways.viewport)
+  const box = sam.locator('.callOver'),
+    inside = async () => {
+      const b = await box.boundingBox()
+      return b.x >= 0 && b.y >= 0 && b.x + b.width <= 800 && b.y + b.height <= 375
+    }
+  const show = async () => {
+    if (await sam.locator('.frame.clean').count()) await sam.locator('.frame > video').tap()
+    await expect(sam.locator('.frame.clean')).toHaveCount(0)
+  }
+  await show()
+  // Dragging moves the box, far outside it stops at the edge, and nothing below is pressed.
+  const grab = await sam
+    .getByRole('button', { name: 'Mute', exact: true })
+    .or(sam.getByRole('button', { name: 'Unmute', exact: true }))
+    .boundingBox()
+  await sam.mouse.move(grab.x + 10, grab.y + 10)
+  await sam.mouse.down()
+  await sam.mouse.move(-300, 900, { steps: 6 })
+  await sam.mouse.up()
+  expect((await box.boundingBox()).x).toBeLessThan(12)
+  expect(await inside()).toBe(true)
+  expect(await live(sam)).toEqual(['video'])
+
+  // Hiding the own view changes nothing for the others.
+  await show()
+  await press(sam, 'Hide my view')
+  await expect(tile(sam, 'You')).toHaveCount(0)
+  expect(await live(sam)).toEqual(['video'])
+  await expect(tile(host, 'Sam').locator('video')).toBeVisible()
+  await press(sam, 'Show my view')
+  await expect(tile(sam, 'You')).toBeVisible()
+
+  const playing = async () => (await s.pc.room()).clock.playing
+  // Guests may not pause for everyone here, so the movie goes on without them looking.
+  await s.pc.post('/settings', { control: 'host' })
+  await expect(sam.getByRole('button', { name: 'Pause', exact: true })).toBeDisabled()
+  await show()
+  await press(sam, 'Full screen call')
+  await expect(sam.locator('.call.big')).toContainText('The movie goes on')
+  await expect.poll(async () => (await sam.locator('.call.big').boundingBox()).width).toBe(800)
+  expect(await playing()).toBe(true)
+  await press(sam, 'Minimize call')
+  await expect(sam.locator('.call.big')).toHaveCount(0)
+  expect(await inside()).toBe(true)
+
+  await press(host, 'Full screen call')
+  await expect.poll(playing).toBe(false)
+  await expect(host.locator('.call.big')).toContainText('Movie paused')
+  await expect
+    .poll(() =>
+      tile(host, 'Sam')
+        .locator('video')
+        .evaluate((v) => v.videoWidth > 0 && !v.paused),
+    )
+    .toBe(true)
+  // Whoever starts the movie again brings it back for the person in the large call.
+  await s.pc.post('/command', { action: 'play', rev: (await s.pc.room()).clock.rev })
+  await expect(host.locator('.call.big')).toHaveCount(0)
+  await expect(host.getByRole('button', { name: 'Leave call' })).toBeVisible()
+})
+
 test('somebody who is removed or loses the room leaves the call at once', async ({ browser }) => {
   await room(4474)
   const sam = await guest(browser, 'Sam'),

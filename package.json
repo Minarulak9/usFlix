@@ -15,6 +15,7 @@
     "app": "npm run build && npm run helper && node tools/build-app.mjs"
   },
   "dependencies": {
+    "@fontsource/caveat": "^5.3.1",
     "@ngrok/ngrok": "^1.8.1",
     "@phosphor-icons/react": "^2.1.10",
     "express": "^5.3.0",

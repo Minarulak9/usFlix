@@ -254,10 +254,13 @@ main.chatting .frame video:not(.standby) {
   object-fit: cover;
 }
 .quick {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(44px, 1fr));
   max-width: 340px;
   margin-inline: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .quick button {
   font-size: 27px;
@@ -280,13 +283,27 @@ main.chatting .frame video:not(.standby) {
   overflow: hidden;
   pointer-events: none;
   z-index: 1;
+  container-type: size;
 }
 .float {
   position: absolute;
-  /* Starts above the timeline and the Break button. */
-  bottom: max(108px, 43%);
-  font-size: clamp(28px, 6vw, 40px);
-  animation: rise 2.4s ease-out both;
+  bottom: 0;
+}
+.float b {
+  position: absolute;
+  bottom: 0;
+  font-weight: 400;
+  line-height: 1;
+  animation: rise 3s linear both;
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .float {
+    bottom: 45%;
+  }
+  .float b:not(:first-child) {
+    display: none;
+  }
 }
 .floatGif {
   position: absolute;
@@ -342,18 +359,26 @@ main.chatting .frame video:not(.standby) {
   top: auto;
   bottom: 118px;
 }
+/* From the bottom edge to the top, swaying on the way. */
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(20px) scale(0.6);
+    transform: translate(0, 100%) scale(0.4);
   }
-  15%,
-  60% {
+  10% {
     opacity: 1;
+    transform: translate(calc(var(--sway) * 0.4), -9cqh) scale(1.15);
+  }
+  35% {
+    transform: translate(var(--sway), -34cqh) scale(1) rotate(9deg);
+  }
+  68% {
+    opacity: 1;
+    transform: translate(calc(var(--sway) * -0.6), -65cqh) rotate(-9deg);
   }
   to {
     opacity: 0;
-    transform: translateY(-80px);
+    transform: translate(calc(var(--sway) * 0.7), -96cqh) scale(1.1) rotate(6deg);
   }
 }
 @keyframes appear {
@@ -378,15 +403,9 @@ main.chatting .frame video:not(.standby) {
   margin: 0;
   background: var(--glass);
   border: 1px solid var(--glass-edge);
-  border-radius: 30px;
-  padding: 0 6px;
-}
-.room footer {
-  flex-wrap: wrap;
-  column-gap: 10px;
-}
-.room footer button {
-  gap: 6px;
+  border-radius: 24px;
+  padding: 2px 8px;
+  backdrop-filter: blur(16px);
 }
 .content > .quick {
   margin-block: 4px 10px;

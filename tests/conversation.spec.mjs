@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
-import { at, desk, fresh, gap, getReady, joinAs, joinHost, press, start } from './helpers.mjs'
+import { at, desk, fresh, gap, getReady, hold, joinAs, joinHost, press, start } from './helpers.mjs'
 
 const pc = desk(4240)
 const movie = process.env.USFLIX_MOVIE
@@ -190,6 +190,30 @@ test('two phones chat and react while the movie keeps playing', async ({ browser
 
   await pc.post('/action/end')
   await expect(thread(b)).not.toContainText('I saved you a seat')
+  await Promise.all([a.context().close(), b.context().close()])
+})
+
+test('holding an emoji sends many, from the bottom to the top', async ({ browser }) => {
+  const a = await joinHost(browser, pc),
+    b = await joinAs(browser, pc, 'Ana')
+  await b.evaluate(() => {
+    window.groups = 0
+    new MutationObserver((all) => {
+      for (const m of all) for (const n of m.addedNodes) if (n.matches?.('.float')) window.groups++
+    }).observe(document.querySelector('.floats'), { childList: true })
+  })
+  const groups = () => b.evaluate(() => window.groups)
+  await a.getByRole('button', { name: 'Chat', exact: true }).click()
+  await press(a, 'Emoji and GIFs')
+  await hold(a, a.getByRole('button', { name: 'Send fire' }), 1700)
+  await expect.poll(groups).toBeGreaterThanOrEqual(3)
+  await a.waitForTimeout(800)
+  const sent = await groups()
+  expect(sent).toBeLessThanOrEqual(4)
+  await press(a, 'Send popcorn')
+  await expect.poll(groups).toBe(sent + 1)
+  await expect(b.locator('.float').last().locator('b')).toHaveCount(6)
+  await expect(b.locator('.float')).toHaveCount(0, { timeout: 6000 })
   await Promise.all([a.context().close(), b.context().close()])
 })
 

@@ -21,10 +21,15 @@ export function GiftDialog({ gift, close }: { gift: Gift; close: () => void }) {
   return (
     <Sheet
       className={'giftDialog ' + gift.kind}
-      title={giftNames[gift.kind]}
+      title={gift.kind === 'letter' ? 'A letter for you' : giftNames[gift.kind]}
       closeLabel="Close"
       close={close}
     >
+      {gift.kind === 'letter' && (
+        <span className="wax" aria-hidden="true">
+          <Heart weight="fill" />
+        </span>
+      )}
       {gift.text && <p>{gift.text}</p>}
     </Sheet>
   )

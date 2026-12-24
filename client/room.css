@@ -74,14 +74,15 @@
   padding-top: 6px;
 }
 .room footer button {
-  flex: 1 0 min-content;
+  flex: 1 0 auto;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   min-height: 60px;
-  padding: 6px 2px;
+  padding: 6px 4px;
   border-radius: 14px;
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.2;
+  white-space: nowrap;
 }
 
 /* Joining */
@@ -251,12 +252,17 @@ button.quietLink {
 }
 .extras button {
   min-height: 44px;
-  padding: 0 14px;
+  padding: 0 15px;
   gap: 7px;
-  border: 1px solid var(--glass-edge);
+  border: 1px solid #ffffff24;
   border-radius: 30px;
-  background: var(--glass);
-  font-size: 14px;
+  background: #15101dc4;
+  backdrop-filter: blur(16px);
+  font-size: 13px;
+}
+.controls .extras button svg {
+  width: 19px;
+  height: 19px;
 }
 .wide .frame .controls .extras button {
   width: auto;
@@ -264,7 +270,7 @@ button.quietLink {
 .progress .left {
   min-height: 44px;
   font-size: inherit;
-  font-weight: 400;
+  font-weight: inherit;
 }
 .volume {
   display: none;

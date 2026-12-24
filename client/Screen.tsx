@@ -276,7 +276,7 @@ export function Controls({
       </div>
       <div className="row keys">
         <button aria-label="Back 10 seconds" disabled={!can} onClick={() => skip(-10)}>
-          <ArrowCounterClockwise />
+          <ArrowCounterClockwise weight="bold" />
           <em>10</em>
         </button>
         <button
@@ -288,76 +288,78 @@ export function Controls({
           {playing ? <Pause weight="fill" /> : <Play weight="fill" />}
         </button>
         <button aria-label="Forward 10 seconds" disabled={!can} onClick={() => skip(10)}>
-          <ArrowClockwise />
+          <ArrowClockwise weight="bold" />
           <em>10</em>
         </button>
         <span className="grow" />
-        {!remote && (
-          <button aria-label={muted ? 'Unmute movie' : 'Mute movie'} onClick={mute}>
-            {muted ? <SpeakerSlash /> : <SpeakerHigh />}
-          </button>
-        )}
-        {!remote && volume !== undefined && (
-          <input
-            className="volume"
-            type="range"
-            aria-label="Volume"
-            min={0}
-            max={1}
-            step={0.05}
-            value={muted ? 0 : volume}
-            onChange={(e) => setVolume(+e.target.value)}
-          />
-        )}
-        <button
-          className="toggleChat"
-          aria-label={unreadChat ? 'Open chat, new message' : 'Open chat'}
-          onClick={chat}
-        >
-          <ChatCircle />
-          {unreadChat && <i />}
-        </button>
-        {full && (
+        <div className="tools">
+          {!remote && (
+            <button aria-label={muted ? 'Unmute movie' : 'Mute movie'} onClick={mute}>
+              {muted ? <SpeakerSlash weight="bold" /> : <SpeakerHigh weight="bold" />}
+            </button>
+          )}
+          {!remote && volume !== undefined && (
+            <input
+              className="volume"
+              type="range"
+              aria-label="Volume"
+              min={0}
+              max={1}
+              step={0.05}
+              value={muted ? 0 : volume}
+              onChange={(e) => setVolume(+e.target.value)}
+            />
+          )}
           <button
-            className="toggleReact"
-            aria-label="Reactions"
-            aria-expanded={reacting}
-            onClick={() => openReact(!reacting)}
+            className="toggleChat"
+            aria-label={unreadChat ? 'Open chat, new message' : 'Open chat'}
+            onClick={chat}
           >
-            <Smiley />
+            <ChatCircle weight="bold" />
+            {unreadChat && <i />}
           </button>
-        )}
-        {full && plan && (
-          <button className="toggleGift" aria-label="Surprises" onClick={plan}>
-            <Gift />
-            {planAlert && <i />}
-          </button>
-        )}
-        {talking && (
-          <HoldMic className="voice" disabled={!online} active={talking}>
-            <Microphone />
-          </HoldMic>
-        )}
-        {full && (
-          <button className="lock" aria-label="Lock controls" onClick={() => setLock(true)}>
-            <LockSimple />
-          </button>
-        )}
-        {!remote && (
-          <button aria-label={full ? 'Exit cinema' : 'Enter cinema'} onClick={() => setFull(!full)}>
-            {full ? <ArrowsIn /> : <ArrowsOut />}
-          </button>
-        )}
+          {full && (
+            <button
+              className="toggleReact"
+              aria-label="Reactions"
+              aria-expanded={reacting}
+              onClick={() => openReact(!reacting)}
+            >
+              <Smiley weight="bold" />
+            </button>
+          )}
+          {full && plan && (
+            <button className="toggleGift" aria-label="Surprises" onClick={plan}>
+              <Gift weight="bold" />
+              {planAlert && <i />}
+            </button>
+          )}
+          {talking && (
+            <HoldMic className="voice" disabled={!online} active={talking}>
+              <Microphone weight="bold" />
+            </HoldMic>
+          )}
+          {full && (
+            <button className="lock" aria-label="Lock controls" onClick={() => setLock(true)}>
+              <LockSimple weight="bold" />
+            </button>
+          )}
+          {!remote && (
+            <button aria-label={full ? 'Exit cinema' : 'Enter cinema'} onClick={() => setFull(!full)}>
+              {full ? <ArrowsIn weight="bold" /> : <ArrowsOut weight="bold" />}
+            </button>
+          )}
+        </div>
       </div>
       {full && reacting && <QuickEmoji react={react} disabled={!online} />}
       {full && (
         <div className="extras">
           <button aria-label="Take a break" disabled={!can} onClick={() => command('break')}>
-            <Coffee />
+            <Coffee weight="bold" />
             Break
           </button>
           <button aria-label="Options" onClick={options}>
-            <GearSix />
+            <GearSix weight="bold" />
           </button>
         </div>
       )}

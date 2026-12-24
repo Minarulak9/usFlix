@@ -74,7 +74,7 @@ for (const part of ['server', 'shared', 'site', 'desk', 'bin'])
   cpSync(join('dist', part), join(runtime, 'dist', part), { recursive: true })
 
 // Exactly the packages of the lock file, for Windows, and only those the server uses.
-const pages = ['react', 'react-dom', '@phosphor-icons/react', 'socket.io-client']
+const pages = ['react', 'react-dom', '@phosphor-icons/react', 'socket.io-client', '@fontsource/caveat']
 const plan = { name: 'usflix', version, private: true, type: 'module', dependencies }
 copyFileSync('package-lock.json', join(runtime, 'package-lock.json'))
 copyFileSync('package.json', join(runtime, 'package.json'))

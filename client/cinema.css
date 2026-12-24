@@ -94,7 +94,8 @@
   opacity: 0.85;
 }
 .controls {
-  background: linear-gradient(transparent, #0007 22%, #000e);
+  /* Dark enough for white letters, also over a white picture. */
+  background: linear-gradient(transparent, #07050a99 26%, #07050ae8 72%);
   padding-top: 16px;
 }
 .seek {
@@ -113,15 +114,16 @@
 .track {
   position: relative;
   width: 100%;
-  height: 4px;
+  height: 5px;
   margin-inline: 7px;
-  border-radius: 4px;
-  background: #ffffff45;
+  border-radius: 5px;
+  background: #ffffff3d;
 }
 .fill {
   height: 100%;
   border-radius: 4px;
-  background: linear-gradient(90deg, #ff6387, #ff9db1);
+  background: linear-gradient(90deg, #ff4f7b, #ff9db1);
+  box-shadow: 0 0 12px #ff638773;
 }
 .knob {
   position: absolute;
@@ -131,7 +133,9 @@
   margin: -7px;
   border-radius: 50%;
   background: white;
-  box-shadow: 0 1px 6px #0007;
+  box-shadow:
+    0 0 0 4px #ff819e4d,
+    0 1px 6px #0007;
   transition: scale 0.15s ease;
 }
 .seek:active:not(.off) .knob {
@@ -151,6 +155,7 @@
 .progress {
   gap: 14px;
   font-size: 13px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 /* Play is the one everybody looks for. */
@@ -160,7 +165,10 @@
   height: 46px;
   margin-inline: 6px;
   border-radius: 50%;
-  background: white;
+  background: linear-gradient(160deg, #fff, #ffdbe4);
+  box-shadow:
+    0 0 0 5px #ffffff1a,
+    0 6px 22px #0008;
   color: var(--ink) !important;
 }
 .frame .controls .play svg {
@@ -172,6 +180,45 @@
 }
 .keys {
   padding-bottom: 6px;
+}
+/* On a small screen all buttons share one line evenly. */
+.tools {
+  display: contents;
+}
+.turned .tools {
+  display: flex;
+}
+@media (min-width: 581px) {
+  .tools {
+    display: flex;
+  }
+}
+.wide .tools {
+  align-items: center;
+  border: 1px solid #ffffff1f;
+  border-radius: 30px;
+  background: #ffffff14;
+  backdrop-filter: blur(16px);
+}
+.wide .tools > button {
+  border-radius: 30px;
+}
+@media (hover: hover) {
+  .wide .tools > button:hover {
+    background: #ffffff1a;
+  }
+}
+.filmName {
+  flex: 1;
+  min-width: 0;
+  padding: 0 18px;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 6px #000a;
+  white-space: nowrap;
 }
 .wide .progress {
   font-size: 14px;

@@ -29,6 +29,8 @@ export function useCall(player: RefObject<Player | null>, state: State | undefin
     [speaking, setSpeaking] = useState(''),
     [cameras, setCameras] = useState(true),
     [deaf, setDeaf] = useState(false),
+    // Only on this screen. The others still see this person.
+    [hidden, setHidden] = useState(false),
     [volumes, setVolumes] = useState<Record<string, number>>({}),
     [lowers, setLowers] = useState(() => saved('usflix-lower')),
     [declined, decline] = useState(false)
@@ -58,6 +60,7 @@ export function useCall(player: RefObject<Player | null>, state: State | undefin
     say('')
     decline(false)
     setDeaf(false)
+    setHidden(false)
     setCameras(true)
     go('joining')
     const mine = (call.current = new Call({
@@ -172,7 +175,7 @@ export function useCall(player: RefObject<Player | null>, state: State | undefin
   return {
     // The connection can end a moment before the reason arrives.
     problem: problem === endings.lost && state?.settings.call === false ? endings.off : problem,
-    ...{ phase, people, others, busy, join, leave, turn, flip, deaf, setDeaf },
+    ...{ phase, people, others, busy, join, leave, turn, flip, deaf, setDeaf, hidden, setHidden },
     ...{ cameras, setCameras, volumes, lowers },
     allowed: !!state?.settings.call,
     invited: phase === 'out' && others.length > 0 && !declined,

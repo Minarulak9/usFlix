@@ -11,6 +11,7 @@ const types: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.webp': 'image/webp',
   '.png': 'image/png',
+  '.woff2': 'font/woff2',
 }
 const small = {
   br: (b: Buffer) =>
@@ -33,7 +34,7 @@ export function pages(folder: string): RequestHandler {
     if (!type) continue
     files.set('/' + name.replaceAll('\\', '/'), {
       ...{ type, bytes: readFileSync(join(folder, name)), ready: {} },
-      text: !/webp|png/.test(type),
+      text: !/webp|png|woff/.test(type),
     })
   }
   return async (req, res, next) => {

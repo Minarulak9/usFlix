@@ -61,6 +61,15 @@ Do not run two of these at the same time. They rebuild `dist/` or need the whole
 - The movie for the host plays in the normal browser, because that path is tested and closing the dashboard then cannot interrupt it.
 - After a server crash the app starts it once more, always without an open room. If it crashes within 20 seconds, the app explains and closes.
 
+## The call, reactions and letters
+
+- **Full screen call** pauses the movie for the whole room when this person may control it. Otherwise the movie goes on and the call says so. Making the call small again does not start the movie. When somebody presses Play, the large call becomes small by itself.
+- `client/morph.ts` moves the call with the browser's view transitions. Browsers without them switch at once.
+- In cinema view the call can be dragged (`client/call/useDrag.ts`). It stays inside the picture and is not remembered after leaving the page.
+- **Hide my view** works only on this screen. The others still see the camera.
+- One reaction is one message and shows six emojis. Holding sends two messages each second, below the server's limit of 20 in five seconds.
+- Letters use the Caveat font (OFL-1.1). It is loaded only when a letter opens, 51 kB, once for each device. Letters in other scripts, such as Bengali, use the font of the device.
+
 ## First test of the Windows app
 
 - [ ] `UsFlix.exe` opens the dashboard without a console window. Choosing a movie shows the Windows file window in front.

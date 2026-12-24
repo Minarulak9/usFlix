@@ -115,7 +115,10 @@ export const HISTORY_LIMIT = 500
 export const PHOTO_LIMIT = 100
 export const NOTE_LIMIT = 100
 export type Picture = { id: string; w: number; h: number }
-export const emojis = ['❤️', '😂', '😮', '🥰', '😘', '👏'] as const
+export const emojis = [
+  ...(['❤️', '😂', '😮', '🥰', '😘', '👏'] as const),
+  ...(['😍', '😭', '🔥', '🎉', '👍', '🍿'] as const),
+] as const
 export type Emoji = (typeof emojis)[number]
 // The ID is the sender's ID plus an ID made on their device, so a retry is recognizable.
 export type Message = {

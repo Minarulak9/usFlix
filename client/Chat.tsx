@@ -319,7 +319,7 @@ export const Chat = memo(function Chat(p: Props) {
           {tab === 'emoji' ? (
             <>
               <QuickEmoji react={p.react} disabled={!p.online} />
-              <p className="empty">Floats over the movie for everyone</p>
+              <p className="empty">Floats over the movie for everyone. Hold to send many.</p>
             </>
           ) : p.gifs.length ? (
             <div className="gifs">

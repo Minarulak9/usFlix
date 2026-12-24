@@ -23,7 +23,7 @@ main {
   position: relative;
   background:
     linear-gradient(#100d14b3, transparent 30%, transparent 50%, #100d14),
-    url('../design/UsFlix-Player.png') center 38% / auto 226%;
+    url('../design/UsFlix-Player.webp') center 38% / auto 226%;
   height: clamp(240px, 38dvh, 395px);
 }
 .content {

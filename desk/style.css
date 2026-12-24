@@ -290,7 +290,7 @@ figcaption {
   align-items: end;
   background:
     linear-gradient(transparent 20%, #100d14d9 68%, #100d14f2),
-    url('../design/UsFlix-Player.png') 50% 24% / auto 181%;
+    url('../design/UsFlix-Player.webp') 50% 24% / auto 181%;
 }
 .over {
   width: 100%;
@@ -744,7 +744,7 @@ footer button {
 @media (max-width: 1190px), (max-height: 800px) {
   .art {
     background-image:
-      linear-gradient(#100d1433, #100d14d9 42%, #100d14f2), url('../design/UsFlix-Player.png');
+      linear-gradient(#100d1433, #100d14d9 42%, #100d14f2), url('../design/UsFlix-Player.webp');
   }
 }
 @media (prefers-reduced-motion: reduce) {

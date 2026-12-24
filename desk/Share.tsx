@@ -16,6 +16,8 @@ export function Share({ view, film }: { view: DeskView; film: DeskFilm }) {
   const { share } = view,
     { copies } = share,
     needs = (film.bytes * 8) / film.duration / 1e6,
+    going = copies.filter((c) => c.state === 'sending' || c.state === 'connecting').length,
+    room = share.limit && Math.max(share.limit - share.reserved, share.limit / 4),
     busy = copies.some((c) => c.state !== 'done')
   const set = (body: object) => act('/share', body)
   const turn = (on: boolean) => {
@@ -61,6 +63,15 @@ export function Share({ view, film }: { view: DeskView; film: DeskFilm }) {
               ))}
             </select>
           </label>
+          {share.reserved > 0 && busy && (
+            <p className="hint">The movie is sent more slowly during the call, so voices stay clear.</p>
+          )}
+          {room > 0 && going > 0 && going * needs > room && (
+            <p className="problem" role="status">
+              This limit is too low for {going === 1 ? 'one person' : going + ' people'} to watch while
+              downloading. Raise it, or send to fewer people at the same time.
+            </p>
+          )}
           {copies.length > 0 ? (
             <ul className="rows">
               {copies.map((c) => (

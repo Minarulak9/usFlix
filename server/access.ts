@@ -177,3 +177,43 @@ export class Access {
     this.members.delete(member.session)
   }
 }
+
+// Limits how often one address may ask for anything, so a broken or hostile page cannot use up the
+// host's ngrok allowance. Everybody in one home shares an address, so this is generous.
+export class Pace {
+  private seen = new Map<string, { count: number; since: number }>()
+  constructor(
+    private limit = 300,
+    private span = 60000,
+  ) {}
+  ok(from: string, now = Date.now()) {
+    let mine = this.seen.get(from)
+    if (!mine || now - mine.since >= this.span) {
+      // Old addresses are dropped here, so the list never grows for long.
+      if (this.seen.size >= 1000)
+        for (const [who, s] of this.seen) if (now - s.since >= this.span) this.seen.delete(who)
+      if (this.seen.size >= 5000 && !mine) return false
+      this.seen.set(from, (mine = { count: 0, since: now }))
+    }
+    return ++mine.count <= this.limit
+  }
+}
+// How many bytes one person may fetch. Without it, asking for the same photo again and again would
+// cost the host the whole month.
+export class Allowance {
+  private used = 0
+  private since = 0
+  constructor(
+    private limit = 100 * 1048576,
+    private span = 600000,
+  ) {}
+  take(bytes: number, now = Date.now()) {
+    if (now - this.since >= this.span) {
+      this.used = 0
+      this.since = now
+    }
+    if (this.used + bytes > this.limit) return false
+    this.used += bytes
+    return true
+  }
+}

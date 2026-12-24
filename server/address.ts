@@ -5,6 +5,7 @@ import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 // The lab also runs this file directly in Node, which needs the real file name.
 import { sealSync, unsealSync } from './native.ts'
+import { stand } from './setup.ts'
 
 const file = process.env.USFLIX_KEY_FILE || 'data/ngrok.key',
   SEALED = 'dpapi:'
@@ -60,8 +61,8 @@ type Sdk = {
   disconnect(): Promise<void>
 }
 const load = async (): Promise<Sdk> => {
-  const stand = process.env.USFLIX_NGROK
-  return stand ? import(pathToFileURL(resolve(stand)).href) : import('@ngrok/ngrok')
+  const other = stand('USFLIX_NGROK')
+  return other ? import(pathToFileURL(resolve(other)).href) : import('@ngrok/ngrok')
 }
 // The SDK keeps one hidden session per process and would reuse it with its old key, so each
 // address waits until the one before it is completely closed.
@@ -134,7 +135,7 @@ export function explain(err: any) {
 // Goes out to the internet and back in through the address, as a phone would.
 // Uses a plain request, because exiting during fetch() can crash Node on Windows.
 export function visit(url: string, proof: string) {
-  const target = new URL('/api/up', process.env.USFLIX_CHECK || url)
+  const target = new URL('/api/up', stand('USFLIX_CHECK') ?? url)
   return new Promise<'works' | 'limit' | 'dead'>((done) => {
     const req = (target.protocol === 'http:' ? plain : secure)(
       target,

@@ -1,6 +1,6 @@
 # UsFlix 2.0 implementation plan
 
-**Phases 2 to 7 are built and tested on one PC · Real phones, a real ngrok room and the Windows app window are still open · [Phase 1 results](lab/RESULTS.md)**
+**Phases 2 to 8 are built and tested on one PC · Real phones, a real ngrok room and the Windows app window are still open · [Phase 1 results](lab/RESULTS.md)**
 
 A Windows host picks one video, shares a private room link and a four-digit PIN, and starts a synchronized movie night with friends on PCs and phones. People who already have the file can use it immediately after checking it. If the host allows downloads, other viewers can start once enough of the movie is playable. Joining the movie never joins a call.
 
@@ -376,18 +376,24 @@ Security checks belong in every earlier phase. Use this phase to test the comple
 | Draft surprises | Persist on the PC under the user's private app-data directory. Keep private attachments until deleted, sent or explicitly discarded. |
 | Guest downloads | Separate temporary cache from explicitly saved copies. Show storage use and Delete controls. Explain browser eviction, private browsing, origin changes and limits on remote deletion. |
 
-- [ ] Enforce origin and host checks, content security policy, restricted desktop capabilities, server-side role checks, safe filenames, bounded range requests, replay protection and per-user limits. Separate desktop administration from public content even when both use the same PC.
-- [ ] Restrict helpers to the current Windows account. Reject untrusted executable paths and production test overrides. Verify crash recovery never reopens a public room or resumes camera capture.
-- [ ] Make diagnostics local, optional and redacted. Include connection type, failure category, queue size, transfer rate, buffer depth, clock drift and resource use. Exclude tokens, room secrets, raw negotiation payloads, private message text, media and full paths.
+- [x] Enforce origin and host checks, content security policy, restricted desktop capabilities, server-side role checks, safe filenames, bounded range requests, replay protection and per-user limits. Separate desktop administration from public content even when both use the same PC.
+- [x] Restrict helpers to the current Windows account. Reject untrusted executable paths and production test overrides. Verify crash recovery never reopens a public room or resumes camera capture.
+- [x] Make diagnostics local, optional and redacted. Include connection type, failure category, queue size, transfer rate, buffer depth, clock drift and resource use. Exclude tokens, room secrets, raw negotiation payloads, private message text, media and full paths.
 
 ### Bandwidth and reliability
 
 - [ ] Measure ngrok usage for one join, reconnects, polling fallback, eight viewers, one hour of chat, attachment fallback and a full movie night. Track requests separately from bytes. Compare local estimates with the host's actual provider dashboard.
-- [ ] Budget against the [published ngrok free limits](https://ngrok.com/docs/pricing-limits/free-plan-limits), currently 1 GB outbound and 20,000 HTTP requests per month. Recheck before release. Treat local counters as estimates of this app's traffic. Warn at proposed 75% and 90% of the configured budget. Avoid requesting a separate ngrok API credential.
-- [ ] Compress public assets and cache content-hashed static resources only. Keep private responses uncached. Prefer WebSockets, bound reconnect retries and diagnose expensive polling. Ensure cached assets cannot retain room credentials.
-- [ ] Reserve capacity for room commands and intelligible voice. Reduce call video quality, slow bulk transfers and limit concurrency before the link saturates. Prioritize current playback ranges over filling distant gaps. Explain when capacity is insufficient.
+- [x] Budget against the [published ngrok free limits](https://ngrok.com/docs/pricing-limits/free-plan-limits), currently 1 GB outbound and 20,000 HTTP requests per month. Recheck before release. Treat local counters as estimates of this app's traffic. Warn at proposed 75% and 90% of the configured budget. Avoid requesting a separate ngrok API credential.
+- [x] Compress public assets and cache content-hashed static resources only. Keep private responses uncached. Prefer WebSockets, bound reconnect retries and diagnose expensive polling. Ensure cached assets cannot retain room credentials.
+- [x] Reserve capacity for room commands and intelligible voice. Reduce call video quality, slow bulk transfers and limit concurrency before the link saturates. Prioritize current playback ranges over filling distant gaps. Explain when capacity is insufficient.
 - [ ] Benchmark idle, hosting-only, local playback, concurrent transfers, voice, camera and combined workload. Record CPU, resident memory, disk I/O, upload, stalled frames, heat and battery effects. No video decoding while purely hosting. Verify memory does not grow proportionally to file size or repeatedly opened rooms.
 - [ ] Simulate expired quotas, dropped sockets, unavailable ngrok, sleep and wake, stale browser tabs, lost file handles, worker crashes, disk exhaustion and unexpected process exit. Distinguish a short outage from a final room close. On loss of authorization, stop media after a bounded grace period. Revalidate before resuming a download. Calls require manual re-entry.
+
+**Built, with these practical changes.** ngrok counts what it sends to phones and to the PC, so the estimate adds both directions. Only the free plan has a request limit. One address may make 300 requests a minute, and one person may fetch 100 MB of photos, GIFs and voice messages in ten minutes. During a call the movie leaves room for the voices and cameras but keeps at least a quarter of its speed. A device that lost the room for two minutes stops receiving the movie and may ask again. If the PC sleeps, the movie waits where people last saw it. If the disk is full, the evening goes on and the dashboard says that places are not saved. The report is made only when the host asks for it.
+
+**Tested on one PC on December 24, 2026, with a stand-in for ngrok.** Strange messages, a second room after the first, a frozen server as a stand-in for sleep, a write-protected database, and a report searched for private words. A first visit costs about 0.3 MB instead of 2.6 MB. `node tests/ngrok-use.mjs` repeats the measurement.
+
+**Open.** The real numbers on the ngrok website, real Windows sleep, a really full disk, and the processor, heat and battery measurements.
 
 **Acceptance.** Show a redacted traffic trace with no movie or live call payloads on ngrok. Compare equivalent sessions with and without a large transfer. Demonstrate bounded queues and memory, recoverable network errors and no forgotten background processes. Verify that room B cannot use room A's permissions, private messages or partial-file grants.
 

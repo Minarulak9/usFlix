@@ -169,6 +169,12 @@ export class Room {
     if (watching(this.state).length) this.run(now)
     else this.hold('', now)
   }
+  // This PC was asleep, so nobody saw what the clock counted since then.
+  slept(since: number) {
+    if (!this.state.clock.playing) return false
+    this.hold('The PC was asleep. Press play to go on.', since)
+    return true
+  }
   // Called regularly. Returns whether anything changed.
   tick(now = Date.now()) {
     const c = this.state.clock

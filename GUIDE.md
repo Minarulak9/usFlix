@@ -85,6 +85,10 @@ Next time, choose the same file again and UsFlix offers to continue where you st
 | **Open the invitation again** | The ngrok page lost part of the link. Tap the link once more |
 | **This site can’t be reached** | Check that UsFlix is open and the PC is awake and online |
 | **ngrok did not accept your key** | Copy the key again from the ngrok page and save it on the dashboard |
+| **The PC was asleep** | The movie waited where it stopped. Press play to go on |
+| **UsFlix cannot save on this PC** | Make some space on the disk. The movie goes on meanwhile |
+| **Almost all of this month’s ngrok data is used** | Turn off photos, GIFs and voice messages under **Room options** |
+| **Something else** | Open **Settings** on the dashboard and click **Show the report**. It contains nothing private, so you can send it to whoever helps you |
 | **Your ngrok address is already in use** | UsFlix is open somewhere else. Close it, wait a minute, then click **Open the room** |
 | **This is a different file** | That copy is not the same as yours. Send your file again |
 | **This device cannot reach the host’s PC directly** | Use the same Wi-Fi as the PC, or send that person the file another way |

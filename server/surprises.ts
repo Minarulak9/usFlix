@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { readFile, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
+import { attempt } from './history.js'
 import { giftLimits, kinds, type Gift, type Surprise } from '../shared/room.js'
 
 const MAX_ITEMS = 30,
@@ -67,14 +68,16 @@ export class Surprises {
   }
   private store(item: Surprise) {
     this.items.set(item.id, item)
-    this.db
-      .prepare('INSERT OR REPLACE INTO surprises VALUES (?,?,?,?,?,?)')
-      .run(item.id, item.kind, item.text, item.photo ?? null, item.at, item.status)
+    attempt(() =>
+      this.db
+        .prepare('INSERT OR REPLACE INTO surprises VALUES (?,?,?,?,?,?)')
+        .run(item.id, item.kind, item.text, item.photo ?? null, item.at, item.status),
+    )
   }
   private drop(id: string) {
     this.items.delete(id)
     this.addresses.delete(id)
-    this.db.prepare('DELETE FROM surprises WHERE id = ?').run(id)
+    attempt(() => this.db.prepare('DELETE FROM surprises WHERE id = ?').run(id))
   }
   save(
     plan: any,
@@ -303,7 +306,7 @@ export class Surprises {
     for (const { id, created } of rows) {
       // A recent upload may belong to an editor that is still open.
       if (used.has(id) || (!all && Date.now() - created < 3600000)) continue
-      this.db.prepare('DELETE FROM photos WHERE id = ?').run(id)
+      if (!attempt(() => this.db.prepare('DELETE FROM photos WHERE id = ?').run(id))) return
       await unlink(this.path(id)).catch(() => {})
     }
   }

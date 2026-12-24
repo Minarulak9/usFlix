@@ -4,9 +4,13 @@ import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import QRCode from 'qrcode'
 import { Server, type Socket } from 'socket.io'
-import { Access, cleanName, type Member } from './access.js'
+import { Access, Allowance, cleanName, Pace, type Member } from './access.js'
 import { Room } from './timeline.js'
-import { History } from './history.js'
+import { disk, History } from './history.js'
+import { pages } from './assets.js'
+import { Diagnostics, healthOf, type Health } from './diagnostics.js'
+import { inside } from './setup.js'
+import { budgets, Traffic } from './traffic.js'
 import { Chat, bucket } from './chat.js'
 import { Gifs } from './gifs.js'
 import { Surprises } from './surprises.js'
@@ -16,7 +20,7 @@ import { Film } from './film.js'
 import { canPick, hasHelper, pickMovie } from './native.js'
 import { Engine } from './helper.js'
 import { Call } from './call.js'
-import { MOST_AT_ONCE, Share, speedLimits } from './share.js'
+import { callUpload, MOST_AT_ONCE, Share, speedLimits } from './share.js'
 import { looksLikeKey, readKey, saveKey } from './address.js'
 import { alreadyRunning, bind, openBrowser } from './startup.js'
 import {
@@ -45,7 +49,7 @@ const port = Number(process.env.ROOM_PORT || 4171),
   admin = Number(process.env.DESK_PORT || 4170)
 const local = 'http://127.0.0.1:' + port,
   desk = 'http://127.0.0.1:' + admin
-const version: string = JSON.parse(readFileSync('package.json', 'utf8')).version
+const version: string = JSON.parse(readFileSync(inside('package.json'), 'utf8')).version
 const key = () => randomBytes(32).toString('hex')
 const app = express(),
   consoleApp = express(),
@@ -68,6 +72,10 @@ for (const [server, wanted] of [
 }
 // Everything below runs without waiting, so no request arrives before its route exists.
 const history = new History(process.env.USFLIX_DB)
+const traffic = new Traffic(history.db),
+  journal = new Diagnostics(),
+  pace = new Pace()
+disk.changed = (failing) => journal.note(failing ? 'saving failed' : 'saving works again')
 const proof = key()
 let room = new Room(),
   access = new Access(),
@@ -75,17 +83,29 @@ let room = new Room(),
   hostName = history.name() || 'Host',
   film: Film | undefined,
   filmStatus: 'ok' | 'missing' | 'changed' = 'ok'
-const online = new Online('127.0.0.1:' + port, proof, () => {
+const opened = () => {
+  traffic.begin()
+  journal.note('room opened')
   // Links made for testing on this PC must not open the public room.
   for (const m of access.list()) if (m.seat === 'guest') dismiss(m, 'replaced')
   access.renewInvite()
-})
+}
+const online = new Online('127.0.0.1:' + port, proof, opened, (what) => journal.note(what))
 const engine = new Engine(),
   share = new Share(engine, () => {
+    if (share.problem) journal.note('sending stopped by a problem')
     room.state.settings.share = share.on
     publish()
   })
-const call = new Call(engine, () => publish())
+engine.listen(
+  () => {},
+  () => journal.note('helper stopped'),
+)
+const call = new Call(engine, () => {
+  share.reserve(callUpload(call.people))
+  publish()
+})
+const health = new Map<string, Health>()
 const sockets = new Map<string, Socket>()
 const clips = new Map<string, { meta: Note; bytes: Buffer }>()
 const gifs = new Gifs(process.env.USFLIX_GIFS)
@@ -129,6 +149,7 @@ function wave(wav: Buffer) {
   return peaks.map((p) => Math.round((9 * p) / top))
 }
 const throughNgrok = (req: IncomingMessage) => req.headers.host !== local.slice(7)
+traffic.watch(http, (req) => !!online.remote && req.headers.host === online.remote.slice(8))
 const notes = () => [...clips.values()].map((v) => v.meta)
 function allowed(req: IncomingMessage) {
   const { remote } = online,
@@ -160,19 +181,31 @@ for (const site of [app, consoleApp]) {
   site.disable('x-powered-by')
   site.use((req, res, next) => {
     // The movie plays from the private side, and only for a page opened on this PC.
-    const media = req.headers.host === local.slice(7) ? ' ' + desk : ''
+    const here = req.headers.host === local.slice(7),
+      media = here ? ' ' + desk : '',
+      // Older versions of Safari do not count the live connection as part of 'self'.
+      live = here ? ' ws://' + local.slice(7) : online.remote ? ' wss://' + online.remote.slice(8) : ''
     res.set({
       'Cache-Control': 'no-store',
       'Referrer-Policy': 'no-referrer',
       'X-Content-Type-Options': 'nosniff',
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Cross-Origin-Resource-Policy': 'same-origin',
       'Content-Security-Policy':
         "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; img-src 'self' data: blob:; media-src 'self' blob:" +
         media +
-        "; worker-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' wss: ws:",
+        "; worker-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'" +
+        live,
     })
     next()
   })
 }
+app.use((req, res, next) => {
+  // Pages on this PC cost nothing, and reach only this PC.
+  if (!throughNgrok(req) || pace.ok(source(req))) return next()
+  journal.note('visitor slowed down')
+  res.sendStatus(429)
+})
 // Lets this server recognise itself through the public address. It reveals nothing.
 app.get('/api/up', (_, res) => res.send(proof))
 app.use((req, res, next) => {
@@ -194,7 +227,9 @@ function publish() {
   io.emit('state', state)
 }
 setInterval(() => {
+  wake()
   if (room.state.clock.playing) history.save(room.state)
+  traffic.save()
 }, 5000).unref()
 
 // Gives a member a place in the room. Everything before this is only a request.
@@ -215,6 +250,7 @@ function admit(member: Member) {
 function dismiss(member: Member, reason: Closing) {
   const socket = sockets.get(member.id)
   sockets.delete(member.id)
+  health.delete(member.id)
   if (reason === 'removed') access.refuse(member)
   else access.forget(member)
   share.forget(member.id)
@@ -321,12 +357,22 @@ const mayAdd: express.RequestHandler = (req, res, next) => {
 // Counts what a photo, GIF or voice message costs on its way in or out.
 function carry(req: IncomingMessage, bytes: Buffer) {
   if (throughNgrok(req)) extras.count(bytes.length)
-  return bytes
+}
+const allowances = new WeakMap<Member, Allowance>()
+function deliver(req: IncomingMessage, res: Response, type: string, bytes: Buffer) {
+  const member = who(req)
+  if (!member) return res.sendStatus(404)
+  if (throughNgrok(req)) {
+    if (!allowances.has(member)) allowances.set(member, new Allowance())
+    if (!allowances.get(member)!.take(bytes.length)) return res.status(429).end()
+  }
+  carry(req, bytes)
+  res.type(type).send(bytes)
 }
 app.get('/api/notes/:id', (req, res) => {
   const item = clips.get(req.params.id)
   if (!who(req) || !item) return res.sendStatus(404)
-  res.type('audio/wav').send(carry(req, item.bytes))
+  deliver(req, res, 'audio/wav', item.bytes)
 })
 app.post('/api/notes', mayAdd, express.raw({ type: 'audio/wav', limit: 1050000 }), (req, res) => {
   const member = who(req),
@@ -394,7 +440,7 @@ app.get('/api/gifs/:id', async (req, res) => {
   if (!bytes) return res.sendStatus(404)
   // The ID is a content hash, so a preloaded copy can be reused for the evening.
   res.set('Cache-Control', 'private, max-age=14400')
-  res.type('image/gif').send(carry(req, bytes))
+  deliver(req, res, 'image/gif', bytes)
 })
 // Guests get the same answer whether or not a surprise exists.
 const hostOnly: express.RequestHandler = (req, res, next) => {
@@ -441,7 +487,7 @@ app.get('/api/photos/:id', async (req, res) => {
     ? await surprises.photo(req.params.id, isHost(member) ? undefined : member.id)
     : null
   if (!bytes) return res.sendStatus(404)
-  res.type('image/jpeg').send(carry(req, bytes))
+  deliver(req, res, 'image/jpeg', bytes)
 })
 app.post(
   '/api/pictures',
@@ -458,9 +504,9 @@ app.post(
 app.get('/api/pictures/:id', (req, res) => {
   const bytes = who(req) ? chat.photo(req.params.id) : null
   if (!bytes) return res.sendStatus(404)
-  res.type('image/jpeg').send(carry(req, bytes))
+  deliver(req, res, 'image/jpeg', bytes)
 })
-app.use(express.static('dist/site'))
+app.use(pages(inside('dist/site')))
 io.use((s, next) => {
   const member = who(s.request)
   if (s.handshake.auth?.protocol !== PROTOCOL) return next(new Error('update'))
@@ -495,6 +541,7 @@ io.on('connection', (s) => {
       p.ready = p.checking = false
       p.reselect = true
     })
+  journal.note('device connected')
   me.online = true
   me.away = me.fetching = false
   s.emit('notes', notes())
@@ -566,6 +613,11 @@ io.on('connection', (s) => {
   s.on('got', (part) => {
     if (Number.isFinite(part)) share.report(id, Math.max(0, Math.min(1, part)))
   })
+  // Only for the report on the dashboard.
+  s.on('health', (value) => {
+    const now = healthOf(value)
+    if (now) health.set(id, now)
+  })
   s.on('ready', (value) => {
     if (typeof value !== 'boolean' || !me.file || me.checking || me.reselect) return
     room.change(id, (p) => (p.ready = value))
@@ -606,6 +658,7 @@ io.on('connection', (s) => {
   s.on('disconnect', () => {
     if (sockets.get(id) !== s) return
     sockets.delete(id)
+    journal.note('device disconnected')
     member.since = Date.now()
     const was = active(room.state, me)
     me.online = false
@@ -614,6 +667,11 @@ io.on('connection', (s) => {
     setTimeout(() => {
       if (!sockets.has(id)) call.leave(id)
     }, 6000).unref()
+    // The movie is sent on a connection of its own. Without the room it ends too, after a while.
+    // A device that is still there asks again and goes on where it stopped.
+    setTimeout(() => {
+      if (!sockets.has(id)) share.leave(id)
+    }, 120000).unref()
   })
 })
 function act(id: string | null, cmd: any): Outcome {
@@ -627,7 +685,18 @@ function act(id: string | null, cmd: any): Outcome {
   }
   return outcome
 }
+// Timers stop while the PC sleeps, but the clock does not. After waking, any of them can run
+// first, so everything that reads the movie position asks here before.
+let awake = Date.now()
+function wake(now = Date.now()) {
+  const since = awake
+  awake = now
+  if (now - since < 8000) return
+  journal.note('pc was asleep')
+  if (room.slept(since)) publish()
+}
 function followMovie() {
+  wake()
   const c = room.state.clock
   if (c.started) surprises.advance(position(c, Date.now()))
 }
@@ -704,7 +773,9 @@ setInterval(async () => {
   const mine = film
   if (!mine) return
   const now = await mine.check().catch(() => 'missing' as const)
-  if (mine === film) filmStatus = now
+  if (mine !== film) return
+  if (now !== 'ok' && filmStatus === 'ok') journal.note('movie file unavailable')
+  filmStatus = now
 }, 3000).unref()
 
 function stopSharing() {
@@ -716,6 +787,8 @@ function endRoom() {
   call.end()
   engine.stop()
   history.save(room.state)
+  journal.note('room ended')
+  traffic.save()
   for (const m of access.list()) dismiss(m, 'ended')
   online.close('Room ended. The link, PIN and messages were cleared.')
   room = new Room()
@@ -748,6 +821,8 @@ consoleApp.use((req, res, next) => {
 consoleApp.get('/health', (_, res) => res.json({ app: 'usflix' }))
 consoleApp.get('/film/:token', (req, res) => {
   if (!film || req.params.token !== film.token) return res.sendStatus(404)
+  // The room page has another port, which Chrome treats as another site. The secret address decides.
+  res.set('Cross-Origin-Resource-Policy', 'cross-origin')
   return film.serve(req, res)
 })
 const qr = (link: string) => (link ? QRCode.toDataURL(link, { margin: 2, width: 264 }) : '')
@@ -813,11 +888,12 @@ consoleApp.get('/room', async (_, res: Response) => {
     settings: { ...state.settings },
     share: {
       ...{ available: hasHelper(), on: share.on, problem: share.problem },
-      ...{ limit: share.limit, atOnce: share.atOnce },
+      ...{ limit: share.limit, atOnce: share.atOnce, reserved: share.reserved },
       copies: share.copies((id) => room.find(id)?.name),
     },
     call: call.people,
     extras: { used: extras.used, full: extras.full },
+    ...{ traffic: traffic.view(), unsaved: disk.failing },
     places: history.places(),
     gifs: { ready: gifs.ids.length, skipped: gifs.skipped.slice(0, 5) },
   }
@@ -910,6 +986,43 @@ consoleApp.post('/settings', json, (req, res) => {
   publish()
   res.sendStatus(204)
 })
+consoleApp.post('/traffic', json, (req, res) => {
+  const { budget } = req.body ?? {}
+  if (!budgets.includes(budget)) return problem(res, 'invalid')
+  traffic.tune(budget)
+  res.sendStatus(204)
+})
+// Made only when the host asks, and sent nowhere. People are numbered, and movies are not named.
+consoleApp.get('/diagnostics', (_, res) => {
+  const { people, clock, settings } = room.state,
+    number = (id: string) => 'person ' + (people.findIndex((p) => p.id === id) + 1),
+    now = Date.now()
+  res.json({
+    ...{ made: new Date(now).toISOString(), version, protocol: PROTOCOL },
+    machine: journal.machine(),
+    ngrok: { open: !!online.remote, connecting: online.running && !online.remote },
+    traffic: traffic.view(now),
+    movie: film
+      ? {
+          ...{ megabytes: Math.round(film.bytes / 1e6), minutes: Math.round(film.duration / 60) },
+          ...{ video: film.video, audio: film.audio, width: film.width, height: film.height },
+          ...{ problem: film.problem, file: filmStatus },
+        }
+      : null,
+    room: { playing: clock.playing, speed: clock.speed, changes: clock.rev, settings },
+    people: people.map((p) => ({
+      ...{ who: number(p.id), seat: p.seat, online: p.online, away: p.away, ready: p.ready },
+      connection: sockets.get(p.id)?.conn.transport.name ?? null,
+      ...(health.get(p.id) ?? {}),
+    })),
+    sending: {
+      ...{ on: share.on, limit: share.limit, reserved: share.reserved, waiting: share.waiting },
+      to: share.routes().map(({ id, ...rest }) => ({ who: number(id), ...rest })),
+    },
+    call: call.report().map(({ id, ...rest }) => ({ who: number(id), ...rest })),
+    events: journal.list(),
+  })
+})
 consoleApp.post('/share', json, (req, res) => {
   const { on, limit = share.limit, atOnce = share.atOnce } = req.body ?? {}
   if (
@@ -1001,7 +1114,7 @@ consoleApp.post('/action/:cmd', (req, res) => {
   } else return problem(res, 'invalid')
   res.sendStatus(204)
 })
-consoleApp.use(express.static('dist/desk'))
+consoleApp.use(express.static(inside('dist/desk')))
 // Without these, Express answers with a stack trace that names folders on this PC.
 for (const site of [app, consoleApp])
   site.use((err: any, _req: express.Request, res: Response, _next: express.NextFunction) => {
@@ -1015,6 +1128,7 @@ if (process.argv.includes('--open')) openBrowser(desk)
 // The public address lives inside this process, so it closes with it, even after a crash.
 process.on('exit', () => {
   history.save(room.state)
+  traffic.save()
   history.close()
 })
 // Closing the window arrives as SIGHUP, and Ctrl+Break as SIGBREAK.

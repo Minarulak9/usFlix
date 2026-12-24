@@ -12,6 +12,7 @@ export class Online {
     // Something only this server answers, so it recognizes itself from outside.
     private proof: string,
     private opened: () => void,
+    private noted: (what: 'ngrok dropped' | 'ngrok back' | 'ngrok failed') => void = () => {},
   ) {}
   get running() {
     return !!this.address
@@ -28,12 +29,15 @@ export class Online {
     const mine = (this.address = openAddress(this.local, key, () => void dropped()))
     const current = () => mine === this.address
     const fail = (problem: string) => {
-      if (current()) this.close(problem)
+      if (!current()) return
+      this.noted('ngrok failed')
+      this.close(problem)
     }
     // ngrok reconnects by itself and keeps the same address, so the room stays open meanwhile.
     let drops = 0
     const dropped = async () => {
       if (!current() || !this.remote || ++drops > 1) return
+      this.noted('ngrok dropped')
       this.status = 'The internet connection dropped. Reconnecting by itself. Your link stays the same.'
       while (current()) {
         const before = drops
@@ -42,6 +46,7 @@ export class Online {
         if (result === 'works' && drops === before) {
           drops = 0
           this.status = ''
+          this.noted('ngrok back')
           return
         }
         if (result === 'limit') this.status = LIMIT

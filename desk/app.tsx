@@ -52,6 +52,10 @@ function Board({ view }: { view: DeskView }) {
       </header>
       <main>
         <Door view={view} />
+        <p className="problem" role="status">
+          {view.unsaved &&
+            'UsFlix cannot save on this PC, perhaps because the disk is full. The movie goes on, but your place in it may be lost.'}
+        </p>
         <div className="columns">
           <div className="movieSide">
             {started && <Playback view={view} />}

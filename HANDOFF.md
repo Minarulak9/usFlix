@@ -1,6 +1,6 @@
 # UsFlix · Where to continue
 
-**Phases 2 to 7 of UsFlix 2.0 are built on the `desktop-version` branch** (December 24, 2026): group rooms, the host dashboard, synchronized playback for up to eight people, downloads from the host and optional calls. See the [implementation plan](USFLIX-2-IMPLEMENTATION-PLAN.md) for what is ticked and why. Everything was checked on one PC. **The new rooms have not yet run on a real phone, over a real ngrok address or on an iPhone.**
+**Phases 2 to 8 of UsFlix 2.0 are built on the `desktop-version` branch** (December 24, 2026): group rooms, the host dashboard, synchronized playback for up to eight people, downloads from the host, optional calls, and protection against overload and failures. See the [implementation plan](USFLIX-2-IMPLEMENTATION-PLAN.md) for what is ticked and why. Everything was checked on one PC. **The new rooms have not yet run on a real phone, over a real ngrok address or on an iPhone.**
 
 ## Start and verify
 
@@ -38,6 +38,17 @@ Do not run two of these at the same time. They rebuild `dist/` or need the whole
 - `server/call.ts` holds who is in the call, in memory. `helper/internal/peer/call.go` forwards sound and pictures without decoding them. Each browser offers seven lanes from the start, so people come and go without a new negotiation. Every lane needs its own name, or Chrome closes the connection.
 - Nothing except the **Call** and **Join call** buttons may create a `Call`. `tests/call.spec.mjs` proves that no device and no connection is opened before that.
 - The tests for both need `dist/bin/usflix-helper.exe` and the sample movies in `data/lab/fixtures`. Without them they are skipped.
+
+## How the room is protected
+
+- `server/traffic.ts` estimates the monthly ngrok use from the bytes on each connection, in both directions. It is saved in the local database and shown under **Settings**. `node tests/ngrok-use.mjs` measures what each part of an evening costs.
+- `server/assets.ts` sends the guest pages compressed. Only files under `/assets/` may be cached, because their names change with their content. Everything private stays `no-store`.
+- `Pace` and `Allowance` in `server/access.ts` limit each address and each person. They count only what comes through ngrok.
+- `wake()` in `server/main.ts` notices that the PC slept. Call it before anything that reads the movie position on a timer.
+- Write to the database through `attempt()` in `server/history.ts` whenever nobody is waiting for the answer. An error in a timer would otherwise end the room.
+- `server/diagnostics.ts` records only the fixed words of `Happening`. Never add a name, path, link or message to the report. `tests/protect.test.mjs` searches it for them.
+- `server/setup.ts` ignores the test settings that replace programs when `installed.json` lies next to `package.json`. The installer of phase 9 has to add that file.
+- The pages use `design/UsFlix-Player.webp`, made from the original PNG.
 
 ## Real phone test
 
@@ -99,6 +110,7 @@ Two Chrome sessions on one PC, with simulated network delay and a guest clock th
 1. Finish the phone checklist above with a short clip.
 2. Watch one full movie from **Start UsFlix.cmd** to **End the room**. Note any stall, drift, heat or battery problem and the movie time.
 3. Start a second evening. Check for old messages, links, PINs or opened surprises, and that **Continue together** offers the right moment.
-4. Check the data used that evening on the ngrok dashboard. The free plan allows 1 GB a month.
+4. Compare the data used that evening on the ngrok dashboard with **Settings → ngrok data this month**. The free plan allows 1 GB a month.
+5. Let the PC sleep for a minute during a movie, then wake it. The movie should wait where it stopped.
 
 Do not commit personal media, databases, links or the ngrok key.

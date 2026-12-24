@@ -110,6 +110,8 @@ test('a room converses without touching playback', { timeout: 15000 }, async (t)
   assert.deepEqual(await say(a, { id: uid(1), text: 'I saved you a seat' }), sent)
   assert.deepEqual(await say(b, { id: uid(2), text: 'x'.repeat(501) }), { error: 'invalid' })
   await say(b, { id: uid(3), text: 'Right next to you' })
+  // The receipt and the other phone's copy travel on different connections.
+  await until(() => a.live.length > 1 && b.live.length > 1)
   for (const s of [a, b])
     assert.deepEqual(
       s.live.map((m) => m.by.name + ': ' + m.text),

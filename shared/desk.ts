@@ -29,6 +29,20 @@ export type Place = {
   seconds: number
   updated: number
 }
+// Gigabytes of ngrok data in a month. Zero means that the host does not want to be warned.
+export type Budget = 0 | 1 | 5 | 20 | 100
+// The free ngrok plan, checked in December 2026.
+export const FREE = { bytes: 1e9, requests: 20000 }
+// An estimate of what UsFlix on this PC used this month.
+export type Usage = {
+  bytes: number
+  requests: number
+  budget: Budget
+  // How much of the budget is gone, from 0 up.
+  part: number
+  level: '' | 'near' | 'high' | 'over'
+  room: { bytes: number; requests: number }
+}
 export type DeskView = {
   version: string
   remote: string
@@ -62,11 +76,16 @@ export type DeskView = {
     // Megabits per second for everybody together. Zero means no limit.
     limit: number
     atOnce: number
+    // Megabits per second kept free for the call.
+    reserved: number
     copies: Copy[]
   }
   call: Caller[]
   // Bytes of photos, GIFs and voice messages that went through ngrok. Full means they stopped there.
   extras: { used: number; full: boolean }
+  traffic: Usage
+  // The disk is full or broken, so places and plans are not saved right now.
+  unsaved: boolean
   places: Place[]
   gifs: { ready: number; skipped: string[] }
 }
@@ -82,6 +101,8 @@ export type DeskView = {
    /film/measure {version, duration}  from the preview, when the file does not say its length
    /film/remove
    /settings {control?, approval?, locked?, call?, extras?}
+   /traffic {budget}               gigabytes per month for the warnings, 0 for none
+   /diagnostics                    GET, a report without names, links, files or messages
    /share {on?, limit?, atOnce?}   sends the movie to whoever asks, 409 {error: 'unready'}
    /invite                         new link and PIN, the old ones stop working
    /pin                            new PIN only

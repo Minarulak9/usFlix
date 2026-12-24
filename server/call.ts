@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { CAMERAS, type Caller } from '../shared/room.ts'
 import type { Engine, Event } from './helper.ts'
 
-type Place = Caller & { peer: string; joined: boolean }
+type Place = Caller & { peer: string; joined: boolean; route?: Event['route'] }
 
 // The one optional call of a room. Sound and pictures travel through the helper on this PC, never
 // through this server or ngrok. Nothing here is kept.
@@ -19,6 +19,12 @@ export class Call {
     return [...this.places.values()]
       .filter((p) => p.joined)
       .map(({ id, mic, camera }) => ({ id, mic, camera }))
+  }
+  // For the report on the dashboard.
+  report() {
+    return [...this.places.values()].map(({ id, mic, camera, joined, route }) => ({
+      ...{ id, joined, mic, camera, route: route ?? null },
+    }))
   }
   async join(id: string, sdp: string): Promise<{ sdp: string } | { error: string }> {
     this.leave(id)
@@ -70,6 +76,7 @@ export class Call {
     if (e.state !== 'connected') return this.leave(place.id)
     if (place.joined) return
     place.joined = true
+    place.route = e.route
     this.changed()
   }
 }

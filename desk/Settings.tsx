@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { About as Credits } from '../client/About'
-import type { DeskView } from '../shared/desk'
+import { FREE, type DeskView } from '../shared/desk'
 import { NAME_LIMIT } from '../shared/room'
 import { KeyForm } from './Invite'
 import { Button, Copy, Dialog } from './parts'
@@ -90,6 +90,7 @@ export function Settings({
         </p>
         {gifs.skipped.length > 0 && <p className="problem">Not usable: {gifs.skipped.join(', ')}.</p>}
       </section>
+      <Data view={view} />
       {!view.running && (
         <section>
           <h3>Try it on this PC</h3>
@@ -105,7 +106,79 @@ export function Settings({
       <section>
         <Button run={about}>About and credits</Button>
       </section>
+      <Report />
     </Dialog>
+  )
+}
+
+const size = (bytes: number) =>
+  bytes < 1e9 ? Math.round(bytes / 1e6) + ' MB' : (bytes / 1e9).toFixed(1) + ' GB'
+function Data({ view }: { view: DeskView }) {
+  const { bytes, requests, budget, part, room } = view.traffic
+  return (
+    <section>
+      <h3>ngrok data this month</h3>
+      <p>
+        About {size(bytes)} {budget > 0 && 'of ' + budget + ' GB'} and {requests.toLocaleString('en')}{' '}
+        {budget === 1 && 'of ' + FREE.requests.toLocaleString('en')} requests
+        {room.bytes > 0 && ', ' + size(room.bytes) + ' in this room'}.
+      </p>
+      {budget > 0 && <progress max={1} value={Math.min(1, part)} aria-label="Used this month" />}
+      <label className="choice">
+        My ngrok plan allows each month
+        <select
+          value={budget}
+          onChange={(e) => void act('/traffic', { budget: Number(e.target.value) })}
+        >
+          <option value={1}>1 GB (free plan)</option>
+          {[5, 20, 100].map((n) => (
+            <option key={n} value={n}>
+              {n} GB
+            </option>
+          ))}
+          <option value={0}>Do not warn me</option>
+        </select>
+      </label>
+      <p className="hint">
+        An estimate for this PC only. The ngrok website shows the exact number. Movies and calls do not
+        use it.
+      </p>
+    </section>
+  )
+}
+
+function Report() {
+  const [text, setText] = useState(''),
+    [failed, setFailed] = useState(false)
+  return (
+    <section>
+      <h3>Something does not work?</h3>
+      <p>
+        A report shows how the connections and this PC are doing. It has no names, links, PINs, movie
+        titles or messages, and UsFlix sends it nowhere.
+      </p>
+      <div className="actions">
+        <Button
+          run={async () => {
+            const r = await fetch('/diagnostics').catch(() => null)
+            setFailed(!r?.ok)
+            if (r?.ok) setText(JSON.stringify(await r.json(), null, 2))
+          }}
+        >
+          {text ? 'Make it again' : 'Show the report'}
+        </Button>
+        {text && <Copy text={text}>Copy report</Copy>}
+      </div>
+      <p className="problem" role="status">
+        {failed && 'The report could not be made. Try again.'}
+      </p>
+      {text && (
+        <label className="field full">
+          Report
+          <textarea readOnly rows={8} value={text} />
+        </label>
+      )}
+    </section>
   )
 }
 

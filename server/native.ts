@@ -3,8 +3,9 @@ import { spawn, spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { inside, stand as standIn } from './setup.ts'
 
-export const helperPath = resolve(process.env.USFLIX_HELPER || 'dist/bin/usflix-helper.exe')
+export const helperPath = resolve(standIn('USFLIX_HELPER') ?? inside('dist/bin/usflix-helper.exe'))
 
 export type PickProblem = 'unavailable' | 'busy' | 'failed'
 const messages: Record<PickProblem, string> = {
@@ -15,7 +16,7 @@ const messages: Record<PickProblem, string> = {
 const problem = (code: PickProblem) => Object.assign(Error(messages[code]), { code })
 
 export const hasHelper = () => existsSync(helperPath)
-export const canPick = () => Boolean(process.env.USFLIX_PICK) || hasHelper()
+export const canPick = () => Boolean(standIn('USFLIX_PICK')) || hasHelper()
 
 let open = false
 // Asks for a movie in the Windows file dialog. The answer is null when it was cancelled.
@@ -23,7 +24,8 @@ export async function pickMovie(): Promise<{ path: string } | null> {
   if (open) throw problem('busy')
   open = true
   try {
-    return await (process.env.USFLIX_PICK ? stand(process.env.USFLIX_PICK) : ask())
+    const file = standIn('USFLIX_PICK')
+    return await (file ? stand(file) : ask())
   } finally {
     open = false
   }

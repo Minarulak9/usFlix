@@ -3,6 +3,20 @@ import { mkdirSync } from 'node:fs'
 import { position, type State } from '../shared/room.js'
 import type { Place } from '../shared/desk.js'
 
+// A full or broken disk must not end the movie for everybody. What cannot be written is skipped,
+// and the dashboard says so until writing works again.
+export const disk = { failing: false, changed: (_failing: boolean) => {} }
+export function attempt(write: () => unknown) {
+  let failing = false
+  try {
+    write()
+  } catch {
+    failing = true
+  }
+  if (disk.failing !== failing) disk.changed((disk.failing = failing))
+  return !failing
+}
+
 // Keeps places in movies on this PC. Never store file names, paths, links, people or messages.
 // The title is only what the host typed or accepted for the room.
 export class History {
@@ -52,13 +66,14 @@ export class History {
     if (!id || !state.clock.started) return
     const { title, duration } = state.film!,
       seconds = position(state.clock, now)
-    if (seconds < 1 || seconds >= duration - 1) this.remove(id)
-    else
+    if (seconds < 1 || seconds >= duration - 1) return void attempt(() => this.remove(id))
+    attempt(() =>
       this.db
         .prepare(
           'INSERT OR REPLACE INTO progress (movie, seconds, title, duration, updated) VALUES (?,?,?,?,?)',
         )
-        .run(id, seconds, title, duration, now)
+        .run(id, seconds, title, duration, now),
+    )
   }
   // Movies saved by an older version have no title, so there is nothing to show for them.
   places(): Place[] {

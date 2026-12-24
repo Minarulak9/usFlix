@@ -1,15 +1,28 @@
 import { randomBytes } from 'node:crypto'
 import type { Engine, Event } from './helper.ts'
 import type { Copy } from '../shared/desk.ts'
+import type { Caller } from '../shared/room.ts'
 
 type Movie = { path: string; bytes: number }
-type Sending = { peer: string; connected: boolean; sent: number; speed: number; at: number }
+type Route = NonNullable<Event['route']>
+type Sending = {
+  peer: string
+  connected: boolean
+  sent: number
+  speed: number
+  at: number
+  route?: Route
+}
 export type ShareProblem = 'off' | 'wait' | 'busy' | 'failed'
 
 export const speedLimits = [0, 5, 10, 20, 50, 100] as const
 export const MOST_AT_ONCE = 7
 // Somebody whose page stopped asking loses the place in the queue.
 const PATIENCE = 12000
+// Megabits per second that the call sends out of this PC. Everybody receives everybody else.
+export const callUpload = (people: Caller[]) =>
+  people.reduce((sum, p) => sum + (p.mic ? 0.05 : 0) + (p.camera ? 0.4 : 0), 0) *
+  Math.max(0, people.length - 1)
 
 // Sends the chosen movie directly to people in the room who ask for it. The room server only
 // introduces the two sides. The bytes never pass through it, and never through ngrok.
@@ -19,6 +32,10 @@ export class Share {
   // Megabits per second for everybody together. Zero means no limit.
   limit = 0
   atOnce = 2
+  // Megabits per second kept free for the call.
+  reserved = 0
+  // The fastest this PC has sent so far without a call, in megabits per second.
+  private fastest = 0
   private movie = ''
   private sending = new Map<string, Sending>()
   private queue: { id: string; seen: number }[] = []
@@ -46,7 +63,7 @@ export class Share {
       try {
         const helper = this.engine.get(),
           bytes = await helper.share(id, movie.path)
-        await helper.limit((this.limit * 1e6) / 8)
+        await helper.limit(this.pace())
         if (bytes !== movie.bytes) throw Error('changed')
       } catch {
         if (this.movie === id) this.fail('UsFlix could not open the movie for sending. Choose it again.')
@@ -74,8 +91,22 @@ export class Share {
   tune(limit: number, atOnce: number) {
     this.limit = limit
     this.atOnce = atOnce
-    if (this.on)
-      this.work = this.work.then(() => this.engine.helper?.limit((limit * 1e6) / 8)).catch(() => {})
+    this.slow()
+  }
+  // Voices come first. The movie gets the rest, but never less than a quarter, so a download goes on.
+  reserve(mbit: number) {
+    if (this.reserved === mbit) return
+    this.reserved = mbit
+    this.slow()
+  }
+  // Bytes per second for everybody together. Zero means no limit.
+  private pace() {
+    const most = this.limit || (this.reserved ? this.fastest * 0.8 : 0)
+    if (!most) return 0
+    return Math.round((Math.max(most - this.reserved, most / 4) * 1e6) / 8)
+  }
+  private slow() {
+    if (this.on) this.work = this.work.then(() => this.engine.helper?.limit(this.pace())).catch(() => {})
   }
 
   // Zero means this device may start now. Otherwise it is the place in the queue.
@@ -140,8 +171,25 @@ export class Share {
       s.speed = (s.speed + Math.max(0, (e.sent ?? 0) - s.sent) / seconds) / 2
       s.sent = e.sent ?? 0
       s.at = now
-    } else if (e.ev === 'state' && e.state === 'connected') s.connected = true
-    else if (e.ev === 'state' && e.state !== 'interrupted') this.sending.delete(id)
+      if (!this.reserved) {
+        const all = [...this.sending.values()].reduce((sum, x) => sum + x.speed, 0)
+        this.fastest = Math.max(this.fastest, (all * 8) / 1e6)
+      }
+    } else if (e.ev === 'state' && e.state === 'connected') {
+      s.connected = true
+      s.route = e.route
+    } else if (e.ev === 'state' && e.state !== 'interrupted') this.sending.delete(id)
+  }
+
+  // The kind of path and nothing about where it leads.
+  routes() {
+    return [...this.sending].map(([id, s]) => ({
+      ...{ id, connected: s.connected, mbit: Math.round((s.speed * 8) / 1e5) / 10 },
+      ...{ sentMB: Math.round(s.sent / 1048576), route: s.route ?? null },
+    }))
+  }
+  get waiting() {
+    return this.queue.length
   }
 
   copies(names: (id: string) => string | undefined, now = Date.now()): Copy[] {

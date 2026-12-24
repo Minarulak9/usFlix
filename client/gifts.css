@@ -396,7 +396,7 @@ form.plannerBody > label:not(.pickPhoto) {
   height: 210px;
   border-radius: var(--round);
   overflow: hidden;
-  background: url('../design/UsFlix-Player.png') center 38% / auto 226%;
+  background: url('../design/UsFlix-Player.webp') center 38% / auto 226%;
 }
 .stage .giftCard {
   top: 14px;

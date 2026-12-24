@@ -107,6 +107,12 @@ export function Invite({ view, first }: { view: DeskView; first: boolean }) {
   )
 }
 
+const allowance = {
+  '': '',
+  near: 'About three quarters of this month’s ngrok data is used. Photos, GIFs and voice messages use the most.',
+  high: 'Almost all of this month’s ngrok data is used. Turn off photos, GIFs and voice messages under “Room options”, so the room stays open.',
+  over: 'This month’s ngrok data is probably used up. ngrok can close the room at any moment.',
+}
 const newPin = () => act('/pin')
 function Open({ view, first }: { view: DeskView; first: boolean }) {
   const { invite, pin, film } = view
@@ -114,6 +120,9 @@ function Open({ view, first }: { view: DeskView; first: boolean }) {
     <>
       <p className="problem" role="status">
         {view.status}
+      </p>
+      <p className="problem" role="status">
+        {allowance[view.traffic.level]}
       </p>
       {view.guarded && (
         <div className="notice" role="alert">

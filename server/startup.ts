@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { get, type Server } from 'node:http'
+import { join } from 'node:path'
 
 export const bind = (server: Server, port: number) =>
   new Promise<boolean>((done, fail) => {
@@ -26,7 +27,9 @@ export const alreadyRunning = (desk: string) =>
   })
 export function openBrowser(url: string) {
   if (process.platform !== 'win32' || process.env.USFLIX_OPEN === '0') return
-  spawn('rundll32.exe', ['url.dll,FileProtocolHandler', url], {
+  // The full path, because Windows would otherwise look in the current folder first.
+  const program = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'rundll32.exe')
+  spawn(program, ['url.dll,FileProtocolHandler', url], {
     stdio: 'ignore',
     windowsHide: true,
   }).on('error', () => console.log('Open ' + url + ' in your browser.'))

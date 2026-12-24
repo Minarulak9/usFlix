@@ -147,6 +147,7 @@ export class Player {
     video.addEventListener('error', this.onError)
     document.addEventListener('visibilitychange', this.visibility)
     this.timers.push(window.setInterval(this.ping, 8000), window.setInterval(this.correct, 750))
+    this.timers.push(window.setInterval(this.report, 15000))
     s.connect()
   }
 
@@ -163,6 +164,21 @@ export class Player {
       this.on.latency(Math.round(end - start))
       this.offset = this.samples.reduce((a, b) => (a.rtt < b.rtt ? a : b)).offset
       if (this.samples.length === 1 && this.state?.clock.playing) this.apply()
+    })
+  }
+  // Four numbers for the host's own report about how well this evening runs.
+  private report = () => {
+    const c = this.state?.clock,
+      v = this.video
+    if (!c?.playing || !this.connected || !this.unlocked || v.paused) return
+    let ahead = 0
+    for (let i = 0; i < v.buffered.length; i++)
+      if (v.buffered.start(i) <= v.currentTime && v.buffered.end(i) > v.currentTime)
+        ahead = v.buffered.end(i) - v.currentTime
+    this.socket.emit('health', {
+      ...{ drift: v.currentTime - position(c, this.now()), ahead },
+      delay: this.samples.at(-1)?.rtt ?? 0,
+      dropped: v.getVideoPlaybackQuality?.().droppedVideoFrames ?? 0,
     })
   }
   private measure() {

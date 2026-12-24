@@ -3,6 +3,7 @@ Created by Minarul Hoque
 Copyright (c) 2026 Minarul Hoque. All rights reserved.
 
 Free for personal, non-commercial use.
+License terms, version 1.
 
 
 YOU MAY, at no charge

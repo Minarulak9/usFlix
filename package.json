@@ -14,7 +14,8 @@
     "test": "npm run build && node --test tests/*.test.mjs",
     "helper": "node tools/build-helper.mjs",
     "test:phones": "npm run build && playwright test",
-    "app": "npm run build && npm run helper && node tools/build-app.mjs"
+    "app": "npm run build && npm run helper && node tools/build-app.mjs",
+    "setup": "node tools/build-setup.mjs"
   },
   "dependencies": {
     "@fontsource/caveat": "^5.3.1",
@@ -28,6 +29,7 @@
     "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
+    "@fontsource/gelasio": "^5.3.1",
     "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/express": "^5.0.6",

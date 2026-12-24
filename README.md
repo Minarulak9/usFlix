@@ -140,6 +140,12 @@ The [ready screen](design/phase-2/ready.png), [landscape controls](design/phase-
 
 Keep movie files outside the project.
 
+## Windows setup program
+
+`npm.cmd run app` and then `npm.cmd run setup` make `UsFlix-<version>-Setup.exe` in `dist/app`. It installs for one Windows account and needs no administrator rights. Installing a newer version over an old one keeps your saved places and your ngrok key. To remove UsFlix, use **Settings → Apps** in Windows.
+
+The setup is not signed yet, so Windows may warn about an unknown publisher. Compare the file with the SHA-256 checksum that comes with it.
+
 ## Creator and license
 
 Created by **Minarul Hoque**. © 2026 Minarul Hoque. All rights reserved.

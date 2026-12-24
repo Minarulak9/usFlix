@@ -8,7 +8,7 @@ Watch the same movie together, on phones and PCs. Everyone plays their own copy 
 
 1. **Pick the movie file.** Use an MP4 with H.264 video and AAC sound. Others may have no sound or picture on a phone.
 2. **Decide how your friends get it.**
-   - **From UsFlix:** they download it in the room and can watch while it arrives. This works best on the same Wi-Fi, and does not work between all networks.
+   - **From UsFlix:** they download it in the room and it opens by itself. Let them come early, because all of it should arrive before you start. This works best on the same Wi-Fi, and does not work between all networks.
    - **Before the evening:** send everyone the same file, for example with a Google Drive link. Do not send it as a WhatsApp video, because that changes the file. On an iPhone, the movie should open from the **Files** app.
 
 > First time? Do this whole guide once with a one-minute clip.
@@ -39,7 +39,7 @@ Keep the key private, like a password. You will not need it again.
 
 1. Open the link. On an iPhone, use Safari. If a page from ngrok appears first, tap **Visit Site**.
 2. Type a name and the PIN, then tap **Join room**.
-3. Tap **Download & watch**, or **Choose local file** if you already have the movie. On an iPhone, choose it from **Files**, not Photos.
+3. Tap **Download the movie** and keep the page open until it opens by itself, or tap **Choose local file** if you already have the movie. On an iPhone, choose it from **Files**, not Photos.
 4. Tap **Check picture & sound**. If you can see and hear it, tap **I’m ready**.
 
 When people are ready, start the movie from the dashboard or from your own device. You can start without someone who is slow. They join in at the right moment later.

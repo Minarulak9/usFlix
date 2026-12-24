@@ -407,3 +407,10 @@ button.quietLink {
   color: #f3e9f1;
   font-size: 15px;
 }
+
+@media (pointer: coarse) {
+  .extras button {
+    backdrop-filter: none;
+    background: #15101de0;
+  }
+}

@@ -94,7 +94,7 @@ PIN: ${pin}
 
 If you see a page from ngrok, tap Visit Site. If the room then says that the link is not complete, open the link above once more. ${
     share
-      ? 'You can download the movie in the room and watch while it arrives. Use Wi-Fi if you can.'
+      ? 'You can download the movie in the room. Come a little earlier and use Wi-Fi if you can.'
       : 'Have the same movie file ready on your phone.'
   }`
 

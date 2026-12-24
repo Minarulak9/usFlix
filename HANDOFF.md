@@ -19,13 +19,14 @@ Do not run two of these at the same time. They rebuild `dist/` or need the whole
 
 ## How rooms work
 
-- `shared/room.ts` and `shared/desk.ts` are the contracts. Both pages and the server use the same helpers, such as `fits`, `watching` and `rateFor`. Raise `PROTOCOL` when old pages would misunderstand the server.
+- `shared/room.ts` and `shared/desk.ts` are the contracts. Both pages and the server use the same helpers, such as `fits`, `watching` and `position`. Raise `PROTOCOL` when old pages would misunderstand the server.
 - There are two listeners. The public one (4171) goes through ngrok. The dashboard (4170) answers only on this PC. **Never register the movie file, the picker or a `/room` route on the public one.**
 - `server/access.ts` decides who gets in: invitation, PIN, throttling, locks, approval and single-use codes for the host's own devices. The last address in `x-forwarded-for` is the one ngrok added. Everything before it is only a claim.
 - `server/timeline.ts` holds the people and the clock. Every command names the clock revision and film version it was meant for, so an old one is refused with a fresh snapshot.
 - A device that stops by itself reports `away` or `stall`. It never sends a pause. The room decides what follows.
 - `server/film.ts` opens the movie read-only, describes it and answers byte ranges. `server/native.ts` runs the Go helper for the Windows file window and key protection. Tests set `USFLIX_PICK` to a file that contains the path to choose.
 - `server/online.ts` owns the ngrok connection. It checks the address from outside before the dashboard shows a link.
+- `shared/catchup.ts` decides when a device changes its speed or jumps. Both cost something on phones, so never correct on a single look, and never without a rest after a jump. The first version did, and slow phones jumped again and again. `node tests/stutter-check.mjs <movie> slow` and `iphone` imitate such phones. **Real phones have not confirmed the new version yet.**
 - `client/source.ts` gives the player one interface for a local file and the PC's own movie. A download is the third.
 - `desk/` asks for `/room` every second and keeps no state of its own about the room.
 
@@ -34,7 +35,7 @@ Do not run two of these at the same time. They rebuild `dist/` or need the whole
 - `server/helper.ts` runs one Go helper while a download or call needs it. `helper/internal/peer` holds the connections. The room server passes only the two connection descriptions, through `/api/movie/connect` and `/api/call/connect`.
 - `server/share.ts` owns the permission, the queue and the upload limit. The permission belongs to one movie. `useFilm` and `endRoom` always withdraw it.
 - `client/download/worker.ts` checks and stores 1 MiB chunks in the order they arrive. `movie.map` remembers what is stored. It is written only after the movie data, so a crash never makes it promise too much.
-- `client/download/progressive.ts` builds playable segments from stored chunks. The movie keeps this source until its end. Only **Save a copy** changes to the finished file.
+- `client/download/progressive.ts` builds playable segments from stored chunks. It is used only after **Watch while it downloads**, and then the movie keeps this source until its end. Only **Save a copy** changes to the finished file. Everybody else gets the finished file, opened by `finish()` in `download.ts`.
 - `server/call.ts` holds who is in the call, in memory. `helper/internal/peer/call.go` forwards sound and pictures without decoding them. Each browser offers seven lanes from the start, so people come and go without a new negotiation. Every lane needs its own name, or Chrome closes the connection.
 - Nothing except the **Call** and **Join call** buttons may create a `Call`. `tests/call.spec.mjs` proves that no device and no connection is opened before that.
 - The tests for both need `dist/bin/usflix-helper.exe` and the sample movies in `data/lab/fixtures`. Without them they are skipped.
@@ -81,7 +82,7 @@ Do not run two of these at the same time. They rebuild `dist/` or need the whole
 - "Start with Windows" in setup writes the same registry entry as the menu in the app. Keep both the same.
 - `/S` installs without a window. It needs `/AGREE` when the terms were not accepted before. Exit code 3 means they were not, 4 means UsFlix is open.
 - Uninstalling keeps the saved data unless the person ticks the box. It removes only what setup created.
-- Tried with Wine, not yet on a real Windows: install, cancel, update, a blocked update, an interrupted setup, uninstall, 100 and 150% scaling. The setup is not signed, so Windows shows an "unknown publisher" warning.
+- It installs and runs on one real Windows PC. Tried only with Wine: install, cancel, update, a blocked update, an interrupted setup, uninstall, 100 and 150% scaling. The setup is not signed, so Windows shows an "unknown publisher" warning.
 
 ## License texts
 

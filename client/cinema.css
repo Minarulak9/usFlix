@@ -456,3 +456,15 @@ a:focus-visible {
     scale: 0.96;
   }
 }
+
+/* Blurring what is behind a button makes a phone draw every picture of the movie twice. */
+@media (pointer: coarse) {
+  .wide .tools,
+  .wide .counter,
+  .counter {
+    backdrop-filter: none;
+  }
+  .wide .tools {
+    background: #15101dc4;
+  }
+}

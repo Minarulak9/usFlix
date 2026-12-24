@@ -29,12 +29,13 @@ export type Getting = {
   problem: string
   // Seconds of the movie, for judging whether the download is fast enough.
   duration: number
-  // This browser can play the movie only once all of it is here.
-  whole: boolean
+  // This browser could play the movie before all of it is here.
+  early: boolean
 }
 type Hooks = {
   changed(now: Getting): void
-  play(source: Source): void
+  // Answers whether this browser could open it.
+  play(source: Source): Promise<boolean>
   // The same movie from another place, without starting over.
   swap(source: Source): Promise<void>
   // The movie may not be played any longer.
@@ -58,8 +59,8 @@ function explain(err: any) {
 }
 class Unplayable extends Error {}
 
-// One movie on its way from the PC to this device. It plays as soon as the first scene is here,
-// and becomes an ordinary file once every byte was checked.
+// One movie on its way from the PC to this device. Once every byte was checked, it is an ordinary
+// file and opens by itself. Whoever does not want to wait can watch while the rest arrives.
 export class Download {
   now: Getting
   private store?: Store
@@ -72,7 +73,7 @@ export class Download {
   private reached = false
   private misses = 0
   private verifying = false
-  private known = false
+  private facts?: Facts
   private wake?: () => void
   constructor(
     private film: Film,
@@ -81,7 +82,7 @@ export class Download {
   ) {
     this.now = {
       ...{ phase: 'opening', place: 0, stored: 0, size: film.bytes },
-      ...{ speed: 0, problem: '', duration: film.duration, whole: false },
+      ...{ speed: 0, problem: '', duration: film.duration, early: false },
     }
   }
   // Every page keeps showing the newest numbers, also while nothing arrives.
@@ -123,23 +124,29 @@ export class Download {
       void this.connect()
       const facts = await this.index()
       if (this.closed) return
-      if (canStream(facts)) {
-        const stream = (this.stream = new Progressive(this.video, store, transfer, facts, (err) =>
-          this.fail(err),
-        ))
-        this.on.play(this.source(stream.url, () => stream.close()))
-      } else if (!canPlay(facts))
+      if (!canPlay(facts))
         throw new Unplayable(
           'This device cannot play the movie. It should be an MP4 with H.264 video and AAC sound.',
         )
-      else this.now.whole = true
-      this.known = true
+      this.facts = facts
+      this.now.early = canStream(facts)
       this.moving()
     } catch (err) {
       if (!this.closed) this.fail(err)
     }
   }
-  private source(url: string, release: () => void): Source {
+  // Does not wait for the rest. Every scene has to arrive before it is needed.
+  watchNow() {
+    const { facts, store, transfer } = this
+    if (this.closed || this.stream || this.whole || !facts || !store || !transfer) return
+    if (!this.now.early || this.verifying || transfer.complete) return
+    const stream = (this.stream = new Progressive(this.video, store, transfer, facts, (err) =>
+      this.fail(err),
+    ))
+    void this.on.play(this.source(stream.url, () => stream.close()))
+    this.set(this.now.phase)
+  }
+  private source(url: string, release = () => {}): Source {
     const { bytes, sample, duration } = this.film
     return {
       url,
@@ -206,7 +213,7 @@ export class Download {
     const { transfer } = this
     if (!transfer || this.now.phase === 'paused' || !(transfer.connected || transfer.complete)) return
     if (transfer.complete) void this.verify()
-    else this.set(this.known ? 'downloading' : 'preparing')
+    else this.set(this.facts ? 'downloading' : 'preparing')
   }
   private async verify() {
     const { store, transfer } = this
@@ -237,9 +244,20 @@ export class Download {
     }
   }
   private async finish() {
-    this.set('complete', { speed: 0 })
     // While it plays, nothing changes under the movie. Saving a copy does that later.
-    if (!this.stream) this.on.play(this.source(await this.file(), () => URL.revokeObjectURL(this.whole)))
+    if (this.stream) return this.set('complete', { speed: 0 })
+    const url = await this.file()
+    if (this.closed) return URL.revokeObjectURL(url)
+    this.set('complete', { speed: 0 })
+    // The copy stays available when this browser cannot open it from its own storage.
+    this.swapping = true
+    const opened = await this.on.play(this.source(url))
+    this.swapping = false
+    if (!opened && !this.closed)
+      this.set('complete', {
+        problem:
+          'The movie is here, but this browser could not open it by itself. Tap Save a copy, then Choose local file, and pick the saved movie.',
+      })
   }
   // Joins the stored parts into one file without copying them.
   private async file() {
@@ -261,7 +279,7 @@ export class Download {
       try {
         const url = await this.file()
         this.stream = undefined
-        await this.on.swap(this.source(url, () => URL.revokeObjectURL(url)))
+        await this.on.swap(this.source(url))
       } finally {
         this.swapping = false
       }
@@ -295,6 +313,7 @@ export class Download {
     this.wake?.()
     this.transfer?.close()
     this.stream?.close()
+    if (this.whole) URL.revokeObjectURL(this.whole)
     const { store } = this
     this.store = undefined
     if (store) {

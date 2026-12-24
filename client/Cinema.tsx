@@ -441,7 +441,7 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
                 ? 'Watch the downloaded copy'
                 : download.kept
                   ? 'Continue the download'
-                  : 'Download & watch'}
+                  : 'Download the movie'}
             </button>
           )}
           <button className={offered ? 'second' : 'main'} disabled={disabled} onClick={pick}>
@@ -736,7 +736,7 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
                 {file.loading
                   ? 'Checking your movie file…'
                   : offered
-                    ? 'You can watch while the movie downloads. It is ' +
+                    ? 'The movie downloads to this device and then opens by itself. It is ' +
                       size(film!.bytes) +
                       '. If you already have the same file, use that.'
                     : 'Everyone plays their own copy of the same file. It stays on your device.'}
@@ -755,7 +755,9 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
             </>
           )}
           {steps()}
-          {!over && !remote && <Getting download={download} started={started} />}
+          {!over && !remote && (
+            <Getting download={download} watching={!!file.source} started={started} />
+          )}
           {!over && state && (
             <ul className="seats" aria-live="polite" aria-label="People in this room">
               {me && <PersonRow state={state} person={me} you />}

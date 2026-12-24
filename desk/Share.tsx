@@ -34,7 +34,7 @@ export function Share({ view, film }: { view: DeskView; film: DeskFilm }) {
       <Toggle
         on={share.on}
         run={turn}
-        hint="They can watch while it downloads. It goes straight from this PC to their device."
+        hint="It opens by itself once it is complete. It goes straight from this PC to their device."
       >
         Let guests download this movie
       </Toggle>

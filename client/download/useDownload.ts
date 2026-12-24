@@ -34,7 +34,7 @@ export function useDownload(player: RefObject<Player | null>, film: Film | null)
         if (now.phase !== 'complete') tell('fetching', false)
         void stored(film).then((part) => mine() && setKept(part))
       },
-      play: (source) => void (mine() && p().load(source)),
+      play: async (source) => !mine() || p().load(source),
       swap: (source) => p().swap(source),
       stop: () => mine() && p().unload(),
     })
@@ -77,6 +77,7 @@ export function useDownload(player: RefObject<Player | null>, film: Film | null)
     ...{ getting, active, kept, start, drop },
     pause: () => current.current?.pause(),
     resume: () => current.current?.resume(),
+    watchNow: () => current.current?.watchNow(),
     save: () => current.current?.save(film?.title || 'Movie'),
     // Also takes the unfinished or finished copy off this device.
     async remove() {

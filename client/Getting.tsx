@@ -1,4 +1,4 @@
-import { DownloadSimple, Pause, Play, Trash } from '@phosphor-icons/react'
+import { DownloadSimple, FilmSlate, Pause, Play, Trash } from '@phosphor-icons/react'
 import type { Getting as State } from './download/download'
 import type { useDownload } from './download/useDownload'
 
@@ -8,12 +8,13 @@ const minutes = (seconds: number) =>
   seconds < 60 ? 'less than a minute' : 'about ' + Math.round(seconds / 60) + ' min'
 
 // Whether the rest arrives faster than the movie needs it.
-function advice({ stored, size, speed, duration, whole }: State) {
-  if (whole) return 'This browser plays the movie once all of it is here.'
+function advice({ stored, size, speed, duration }: State) {
   if (!speed || stored >= size) return ''
   const wait = (size - stored) / speed - duration * 0.9
   return wait > 20
-    ? 'This connection is slower than the movie. Wait ' + minutes(wait) + ' before you start.'
+    ? 'This connection is slower than the movie. It would stop again and again. Wait ' +
+        minutes(wait) +
+        ' before you start.'
     : 'Fast enough to watch now.'
 }
 function words(g: State) {
@@ -34,7 +35,7 @@ function words(g: State) {
     case 'checking':
       return 'Everything arrived. Checking it…'
     case 'complete':
-      return 'Downloaded and checked. ' + size(g.size) + ' on this device.'
+      return g.problem || 'Downloaded and checked. ' + size(g.size) + ' on this device.'
     case 'paused':
       return 'Download paused at ' + done + '.'
     case 'lost':
@@ -49,9 +50,12 @@ function words(g: State) {
 }
 export function Getting({
   download,
+  watching,
   started,
 }: {
   download: ReturnType<typeof useDownload>
+  // The movie plays already while the rest arrives.
+  watching: boolean
   started: boolean
 }) {
   const g = download.getting
@@ -69,8 +73,17 @@ export function Getting({
       <p className={failed ? 'bad' : ''} role={failed ? 'alert' : undefined}>
         {words(g)}
       </p>
-      {g.phase === 'downloading' && !started && <p>{advice(g)}</p>}
+      {g.phase === 'downloading' && !watching && (
+        <p>It opens by itself once all of it is here. Keep this page open.</p>
+      )}
+      {g.phase === 'downloading' && !started && watching && <p>{advice(g)}</p>}
       <div className="row">
+        {g.phase === 'downloading' && g.early && !watching && (
+          <button onClick={download.watchNow} title={advice(g)}>
+            <FilmSlate />
+            Watch while it downloads
+          </button>
+        )}
         {going && (
           <button onClick={download.pause}>
             <Pause />

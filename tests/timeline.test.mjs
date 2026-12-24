@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Room } from '../dist/server/timeline.js'
-import { active, mayControl, position, rateFor, watching } from '../dist/shared/room.js'
+import { active, mayControl, position, watching } from '../dist/shared/room.js'
 
 const file = { sample: 'a'.repeat(64), bytes: 1000, duration: 120 },
   other = { ...file, sample: 'b'.repeat(64) },
@@ -214,11 +214,4 @@ test('the movie stops at its end and play begins again', () => {
   assert.deepEqual([c.playing, c.pos, s.reason], [false, 120, 'Movie finished'])
   send('sam', 'play', 130000)
   assert.equal(position(c, 131350), 1)
-})
-test('small clock errors are ignored and larger ones nudge toward the shared speed', () => {
-  assert.equal(rateFor(-0.05), 1)
-  assert.equal(rateFor(0.2), 1.03)
-  assert.equal(rateFor(-0.2), 0.97)
-  assert.equal(rateFor(0.05, 1.5), 1.5)
-  assert.equal(rateFor(0.2, 2), 2.06)
 })

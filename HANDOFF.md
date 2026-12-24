@@ -58,6 +58,7 @@ Do not run two of these at the same time. They rebuild `dist/` or need the whole
 - Everything the server starts ends with it. That is why the app opens the browser and the GIF folder, not the server.
 - Personal files are in `%LOCALAPPDATA%\UsFlix`. `last-problem.txt` there holds the last crash of the server. Nothing is written next to the program.
 - `server/bring.ts` copies an older folder's database first and reads only the copy. Places, plans and photos go in together or not at all. A backup of the state before is kept in `backups`.
+- The ngrok part needs `vcruntime140.dll`. `npm run app` puts it next to that part, so nobody has to install the Visual C++ files.
 - The movie for the host plays in the normal browser, because that path is tested and closing the dashboard then cannot interrupt it.
 - After a server crash the app starts it once more, always without an open room. If it crashes within 20 seconds, the app explains and closes.
 

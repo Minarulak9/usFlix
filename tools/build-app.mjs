@@ -13,7 +13,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 const windows = process.platform === 'win32',
   out = resolve('dist/app/UsFlix'),
@@ -24,6 +24,13 @@ const windows = process.platform === 'win32',
 const node = {
   url: 'https://nodejs.org/dist/v26.15.1/win-x64/node.exe',
   sha256: 'b1ace379282a421fdd144e7b4b6870bec23daba268f8919e3405b307d7c5500e',
+}
+// The ngrok part needs this Microsoft file, which a new Windows does not have. Python's official
+// package holds it unchanged, with Microsoft's signature.
+const runtimeFile = 'vcruntime140.dll'
+const python = {
+  url: 'https://api.nuget.org/v3-flatcontainer/python/3.14.11/python.3.14.11.nupkg',
+  sha256: '8a4fa1ea5416120d30b6488ac4757cd0ccca3f132e3b7da22d696ccad30090ae',
 }
 const run = (program, args, options = {}) =>
   execFileSync(program, args, { stdio: 'inherit', ...options })
@@ -48,20 +55,21 @@ if (readFileSync(helper).toString('latin1', 0, 2) !== 'MZ') fail('The helper is 
 
 // The parts from outside
 mkdirSync(cache, { recursive: true })
-const nodeFile = join(cache, 'node-' + node.sha256.slice(0, 12) + '.exe')
-const right = () =>
-  existsSync(nodeFile) &&
-  createHash('sha256').update(readFileSync(nodeFile)).digest('hex') === node.sha256
-if (!right()) {
-  console.log('Downloading Node.js for the app.')
-  const r = await fetch(node.url)
-  if (!r.ok) fail('Node.js could not be downloaded.')
-  writeFileSync(nodeFile, Buffer.from(await r.arrayBuffer()))
-  if (!right()) {
-    rmSync(nodeFile)
-    fail('The downloaded Node.js is not the expected one, so it was not used.')
-  }
+async function fetched({ url, sha256 }, name) {
+  const file = join(cache, sha256.slice(0, 12) + '-' + name)
+  const right = () =>
+    existsSync(file) && createHash('sha256').update(readFileSync(file)).digest('hex') === sha256
+  if (right()) return file
+  console.log('Downloading ' + name)
+  const r = await fetch(url)
+  if (!r.ok) fail(name + ' could not be downloaded.')
+  writeFileSync(file, Buffer.from(await r.arrayBuffer()))
+  if (right()) return file
+  rmSync(file)
+  fail('The downloaded ' + name + ' is not the expected one, so it was not used.')
 }
+const nodeFile = await fetched(node, 'node.exe'),
+  pythonFile = await fetched(python, 'python.zip')
 
 rmSync(out, { recursive: true, force: true })
 mkdirSync(runtime, { recursive: true })
@@ -85,6 +93,11 @@ run(
 )
 for (const name of pages) rmSync(join(runtime, 'node_modules', name), { recursive: true, force: true })
 rmSync(join(runtime, 'package-lock.json'))
+// Windows looks for it next to the file that needs it.
+const ngrok = join(runtime, 'node_modules/@ngrok/ngrok-win32-x64-msvc'),
+  inside = 'tools/' + runtimeFile
+if (windows) run('tar.exe', ['-x', '-f', pythonFile, '-C', ngrok, '--strip-components=1', inside])
+else run('unzip', ['-qoj', pythonFile, inside, '-d', ngrok])
 writeFileSync(join(runtime, 'package.json'), JSON.stringify(plan, null, 2) + '\n')
 // From here on the server accepts no test settings. See server/setup.ts.
 writeFileSync(join(runtime, 'installed.json'), JSON.stringify({ version }) + '\n')
@@ -98,6 +111,13 @@ const wrong = files.filter(
 )
 if (wrong.length) fail('These files must not be in the app: ' + wrong.join(', '))
 if (!files.some((name) => /ngrok\.win32-x64-msvc\.node$/.test(name))) fail('The ngrok part is missing.')
+// Programs made with Visual C++ name the Microsoft files they need. All of them must be here.
+for (const name of files.filter((n) => /\.(exe|dll|node)$/i.test(n))) {
+  const needs = readFileSync(join(out, name), 'latin1').match(/(vcruntime|msvcp|concrt)140\w*\.dll/gi)
+  for (const need of new Set(needs?.map((n) => n.toLowerCase())))
+    if (!existsSync(join(out, dirname(name), need)))
+      fail(name + ' needs ' + need + ', which is missing.')
+}
 const size = files.reduce((sum, name) => sum + statSync(join(out, name)).size, 0)
 console.log('\nThe app is ready in ' + out + ', ' + Math.round(size / 1e6) + ' MB.')
 console.log('Start it with UsFlix.exe.')

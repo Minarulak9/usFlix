@@ -10,6 +10,10 @@
     "build": "tsc && vite build client --outDir ../dist/site --emptyOutDir",
     "start": "node dist/server/main.js",
     "test": "npm run build && node --test tests/*.test.mjs",
+    "lab": "node lab/server.ts",
+    "lab:build": "node lab/build.mjs",
+    "lab:check": "tsc -p lab/tsconfig.json && node --test lab/tests/*.test.ts",
+    "lab:browser": "playwright test -c lab/playwright.config.ts",
     "test:phones": "npm run build && playwright test"
   },
   "dependencies": {
@@ -30,6 +34,7 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "mp4box": "^2.6.0",
     "prettier": "^3.10.3",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",

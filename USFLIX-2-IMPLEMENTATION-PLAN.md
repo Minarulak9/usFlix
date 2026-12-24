@@ -1,6 +1,6 @@
 # UsFlix 2.0 implementation plan
 
-**Planning document only · No implementation started**
+**Phase 1 in progress · [Results so far](lab/RESULTS.md) · Phones and separate networks still untested**
 
 A Windows host picks one video, shares a private room link and a four-digit PIN, and starts a synchronized movie night with friends on PCs and phones. People who already have the file can use it immediately after checking it. If the host allows downloads, other viewers can start once enough of the movie is playable. Joining the movie never joins a call.
 

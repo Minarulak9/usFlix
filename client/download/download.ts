@@ -1,5 +1,6 @@
 import type { Film } from '../../shared/room'
 import type { Source } from '../source'
+import { kindOf } from './container'
 import { myTurn, Refused } from './introduce'
 import { canStream, Progressive, type Facts } from './progressive'
 import { erase, MOVIE_NAME } from './saved'
@@ -77,6 +78,7 @@ export class Download {
   private transfer?: Transfer
   private stream?: Progressive
   private whole = ''
+  private ending = '.mp4'
   private timer = 0
   private closed = false
   private swapping = false
@@ -284,12 +286,10 @@ export class Download {
     const parts = await this.store!.ask('release'),
       folder = await navigator.storage.getDirectory(),
       stored = await (await folder.getFileHandle(MOVIE_NAME)).getFile()
-    this.whole = URL.createObjectURL(
-      new Blob(
-        parts.map((p) => stored.slice(p.from, p.to)),
-        { type: 'video/mp4' },
-      ),
-    )
+    const slices = parts.map((p) => stored.slice(p.from, p.to)),
+      kind = kindOf(new Uint8Array(await slices[0].slice(0, 64).arrayBuffer()))
+    this.ending = kind.ending
+    this.whole = URL.createObjectURL(new Blob(slices, { type: kind.type }))
     return this.whole
   }
   async save(name: string) {
@@ -305,7 +305,7 @@ export class Download {
     }
     const link = document.createElement('a')
     link.href = this.whole
-    link.download = (name.replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').trim() || 'Movie') + '.mp4'
+    link.download = (name.replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').trim() || 'Movie') + this.ending
     link.click()
   }
   pause() {

@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join as path } from 'node:path'
 import { at, differentCopy, getReady, joinAs, joinPc, offer, press, row, start } from './helpers.mjs'
 import { serve } from './server.mjs'
 
@@ -202,6 +205,40 @@ test('pausing, waiting for a turn and stopping', async ({ browser }) => {
 
 test('a movie this device cannot play is refused early', async ({ browser }) => {
   await room(4460, 'ac3.mp4', { limit: 20 })
+  const sam = await join(browser, 'Sam')
+  await press(sam, 'Download the movie')
+  await expect(sam.getByText('This device cannot play the movie')).toBeVisible({ timeout: 20000 })
+})
+
+const ffmpeg = path(process.env.USFLIX_TOOLS ?? path(homedir(), 'usflix-tools'), 'ffmpeg/ffmpeg.exe')
+// The PC's player names the length, because UsFlix does not read this kind of file itself.
+async function mkvRoom(port, from, name) {
+  test.skip(!existsSync(ffmpeg), 'Needs ffmpeg.')
+  const file = test.info().outputPath(name)
+  execFileSync(ffmpeg, ['-v', 'error', '-y', '-i', clip(from), '-c', 'copy', file])
+  s = await serve({ after: (done) => cleanup.push(done) }, port)
+  await s.pc.post('/film/path', { path: file })
+  const { version } = (await s.pc.room()).film
+  await s.pc.post('/film/measure', { version, duration: 72 })
+  expect((await s.pc.post('/share', { on: true })).status).toBe(204)
+  return file
+}
+test('an MKV movie arrives whole, opens by itself and keeps its kind', async ({ browser }) => {
+  const file = await mkvRoom(4486, 'front.mp4', 'movie.mkv')
+  const sam = await join(browser, 'Sam')
+  await press(sam, 'Download the movie')
+  await whole(sam)
+  await expect(sam.getByRole('button', { name: 'Watch while it downloads' })).toHaveCount(0)
+  await getReady(sam)
+  const saving = sam.waitForEvent('download')
+  await press(sam, 'Save a copy')
+  const saved = await saving
+  expect(saved.suggestedFilename()).toMatch(/\.mkv$/)
+  expect((await readFile(await saved.path())).equals(await readFile(file))).toBe(true)
+})
+
+test('an MKV movie with sound this device cannot play is refused early', async ({ browser }) => {
+  await mkvRoom(4488, 'ac3.mp4', 'ac3.mkv')
   const sam = await join(browser, 'Sam')
   await press(sam, 'Download the movie')
   await expect(sam.getByText('This device cannot play the movie')).toBeVisible({ timeout: 20000 })

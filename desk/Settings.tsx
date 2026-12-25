@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { FolderOpen, Globe, Lifebuoy, UserCircle } from '@phosphor-icons/react'
 import { About as Credits } from '../client/About'
 import { FREE, type Brought, type DeskView } from '../shared/desk'
 import { NAME_LIMIT } from '../shared/room'
@@ -9,6 +10,14 @@ import { explain } from './words'
 
 declare const __NOTICES__: { name: string; version: string; license: string }[]
 
+const pages = [
+  { id: 'you', name: 'You and chat', Icon: UserCircle },
+  { id: 'ngrok', name: 'Connection', Icon: Globe },
+  { id: 'older', name: 'Older UsFlix', Icon: FolderOpen },
+  { id: 'help', name: 'Help', Icon: Lifebuoy },
+] as const
+type Page = (typeof pages)[number]['id']
+
 export function Settings({
   view,
   close,
@@ -18,12 +27,89 @@ export function Settings({
   close: () => void
   about: () => void
 }) {
-  const [name, setName] = useState(view.hostName),
-    [answer, setAnswer] = useState(''),
-    [changing, setChanging] = useState(false)
-  const { gifs, invite } = view
+  const [page, open] = useState<Page>('you'),
+    list = useRef<HTMLDivElement>(null)
+  const shown = pages.filter((p) => p.id !== 'older' || view.app)
   return (
-    <Dialog title="Settings" close={close}>
+    <Dialog title="Settings" close={close} className="settings">
+      <div className="pages">
+        <div
+          ref={list}
+          role="tablist"
+          aria-label="Settings"
+          onKeyDown={(e) => {
+            const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]
+            if (!step) return
+            e.preventDefault()
+            const at = shown.findIndex((p) => p.id === page),
+              next = (at + step + shown.length) % shown.length
+            open(shown[next].id)
+            ;(list.current!.children[next] as HTMLElement).focus()
+          }}
+        >
+          {shown.map(({ id, name, Icon }) => (
+            <button
+              key={id}
+              role="tab"
+              id={'tab-' + id}
+              aria-selected={page === id}
+              aria-controls="page"
+              tabIndex={page === id ? 0 : -1}
+              onClick={() => open(id)}
+            >
+              <Icon weight={page === id ? 'fill' : 'regular'} />
+              {name}
+            </button>
+          ))}
+        </div>
+        <div className="page" id="page" role="tabpanel" aria-labelledby={'tab-' + page} key={page}>
+          {page === 'you' && (
+            <>
+              <Name view={view} />
+              <Gifs view={view} />
+            </>
+          )}
+          {page === 'ngrok' && (
+            <>
+              <Key view={view} />
+              <Data view={view} />
+            </>
+          )}
+          {page === 'older' && <Bring view={view} />}
+          {page === 'help' && (
+            <>
+              {!view.running && (
+                <section>
+                  <h3>Try it on this PC</h3>
+                  <p>
+                    See what a guest sees, without internet. Open this link in a private browser window
+                    and type the PIN {view.pin}. It works only on this PC.
+                  </p>
+                  <div className="actions">
+                    <Copy text={view.invite.link}>Copy test link</Copy>
+                  </div>
+                </section>
+              )}
+              <Report />
+              <section>
+                <h3>About UsFlix</h3>
+                <p>Version {view.version}, the creator, and the software it uses.</p>
+                <Button run={about}>About and credits</Button>
+              </section>
+            </>
+          )}
+        </div>
+      </div>
+    </Dialog>
+  )
+}
+
+function Name({ view }: { view: DeskView }) {
+  const [name, setName] = useState(view.hostName),
+    [answer, setAnswer] = useState('')
+  return (
+    <section>
+      <h3>How friends see you</h3>
       <form
         onSubmit={async (e) => {
           e.preventDefault()
@@ -50,72 +136,66 @@ export function Settings({
           {answer || 'Your friends see this name in the room and in the chat.'}
         </p>
       </form>
-      <section>
-        <h3>ngrok key</h3>
-        {!view.key ? (
-          <p>There is no key yet. You add it under “Invite people”.</p>
-        ) : view.running ? (
-          <p>Your key is saved on this PC. End the room first to change or forget it.</p>
-        ) : changing ? (
-          <KeyForm done={() => setChanging(false)} />
-        ) : (
-          <>
-            <p>Your key is saved on this PC.</p>
-            <div className="actions">
-              <Button run={() => setChanging(true)}>Change key</Button>
-              <Button
-                look="plain"
-                run={() =>
-                  ask(() => ({
-                    title: 'Forget the ngrok key?',
-                    text: 'You cannot open a room until you paste a key again. You can always find it on the ngrok website.',
-                    yes: 'Forget the key',
-                    run: () => act('/key', { key: '' }),
-                  }))
-                }
-              >
-                Forget key
-              </Button>
-            </div>
-          </>
-        )}
-      </section>
-      <section>
-        <h3>GIFs for the chat</h3>
-        <p>
-          {gifs.ready
-            ? gifs.ready + (gifs.ready === 1 ? ' GIF is' : ' GIFs are') + ' ready to share.'
-            : 'There are no GIFs yet.'}{' '}
-          {view.app
-            ? 'Put .gif files into the GIF folder.'
-            : 'Put .gif files into the folder media/gifs inside the UsFlix folder.'}
-        </p>
-        {view.app && (
+    </section>
+  )
+}
+
+function Key({ view }: { view: DeskView }) {
+  const [changing, setChanging] = useState(false)
+  return (
+    <section>
+      <h3>ngrok key</h3>
+      {!view.key ? (
+        <p>There is no key yet. You add it under “Invite people”.</p>
+      ) : view.running ? (
+        <p>Your key is saved on this PC. End the room first to change or forget it.</p>
+      ) : changing ? (
+        <KeyForm done={() => setChanging(false)} />
+      ) : (
+        <>
+          <p>Your key is saved on this PC.</p>
           <div className="actions">
-            <Button run={() => act('/gifs/open')}>Open the GIF folder</Button>
+            <Button run={() => setChanging(true)}>Change key</Button>
+            <Button
+              look="plain"
+              run={() =>
+                ask(() => ({
+                  title: 'Forget the ngrok key?',
+                  text: 'You cannot open a room until you paste a key again. You can always find it on the ngrok website.',
+                  yes: 'Forget the key',
+                  run: () => act('/key', { key: '' }),
+                }))
+              }
+            >
+              Forget key
+            </Button>
           </div>
-        )}
-        {gifs.skipped.length > 0 && <p className="problem">Not usable: {gifs.skipped.join(', ')}.</p>}
-      </section>
-      <Data view={view} />
-      {view.app && <Bring view={view} />}
-      {!view.running && (
-        <section>
-          <h3>Try it on this PC</h3>
-          <p>
-            See what a guest sees, without internet. Open this link in a private browser window and type
-            the PIN {view.pin}. It works only on this PC.
-          </p>
-          <div className="actions">
-            <Copy text={invite.link}>Copy test link</Copy>
-          </div>
-        </section>
+        </>
       )}
-      <section>
-        <Button run={about}>About and credits</Button>
-      </section>
-      <Report />
-    </Dialog>
+    </section>
+  )
+}
+
+function Gifs({ view }: { view: DeskView }) {
+  const { gifs } = view
+  return (
+    <section>
+      <h3>GIFs for the chat</h3>
+      <p>
+        {gifs.ready
+          ? gifs.ready + (gifs.ready === 1 ? ' GIF is' : ' GIFs are') + ' ready to share.'
+          : 'There are no GIFs yet.'}{' '}
+        {view.app
+          ? 'Put .gif files into the GIF folder.'
+          : 'Put .gif files into the folder media/gifs inside the UsFlix folder.'}
+      </p>
+      {view.app && (
+        <div className="actions">
+          <Button run={() => act('/gifs/open')}>Open the GIF folder</Button>
+        </div>
+      )}
+      {gifs.skipped.length > 0 && <p className="problem">Not usable: {gifs.skipped.join(', ')}.</p>}
+    </section>
   )
 }
 

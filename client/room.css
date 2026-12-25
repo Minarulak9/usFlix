@@ -130,10 +130,21 @@ button.quietLink {
   overflow-y: auto;
 }
 .options section {
-  margin-top: 20px;
+  margin-top: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #ffffff08;
+}
+.options .actions {
+  padding-bottom: 4px;
+}
+.options .leave,
+.options .leave svg {
+  color: #ffbecd;
 }
 .options h3 {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 650;
 }
 .options section > p {
@@ -367,45 +378,280 @@ button.quietLink {
   }
 }
 
-/* The movie on its way from the PC */
-.getting {
-  margin: 14px 0 4px;
+/* What belongs together stands on one surface. */
+.block {
+  margin-top: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #ffffff0a;
 }
-.getting progress {
+.block > h2 {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--dim);
+}
+.block > .seats {
+  margin: 6px 0 0;
+}
+.block > .seats > :last-child {
+  padding-bottom: 0;
+}
+.block > .cue:first-child {
+  margin-top: 0;
+}
+.block > .cue:last-child {
+  margin-bottom: 0;
+}
+/* As wide as the card, so the pictures also fit with large text. */
+.block > .quick {
+  max-width: none;
+  margin: 10px -15px -6px;
+}
+.offer {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.offer > svg {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  padding: 9px;
+  border-radius: 13px;
+  background: #ff819e24;
+  color: var(--rose);
+}
+.offer p {
+  margin: 0;
+}
+.offer b,
+.offer p > span {
+  display: block;
+}
+.offer p > span {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--dim);
+}
+.or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.or::before,
+.or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+/* The movie on its way from the PC */
+.arriving {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.arriving > div:last-child {
+  min-width: 0;
+}
+.arriving > svg {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  color: var(--mint);
+}
+.getting p {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.getting p + p {
+  margin-top: 6px;
+}
+.getting p.bad {
+  margin: 0;
+  color: #ffcb7b;
+}
+.getting progress:not(.sr-only) {
   display: block;
   width: 100%;
   height: 6px;
-  margin-bottom: 10px;
+  margin-top: 12px;
   border: 0;
   border-radius: 3px;
   overflow: hidden;
   background: var(--edge);
-  accent-color: var(--mint);
+  accent-color: var(--rose);
 }
 .getting progress::-webkit-progress-bar {
   background: var(--edge);
 }
 .getting progress::-webkit-progress-value {
   border-radius: 3px;
-  background: var(--mint);
+  background: linear-gradient(90deg, #ff6387, #ff9db1);
 }
-.getting p {
-  font-size: 15px;
-  color: var(--dim);
-  font-variant-numeric: tabular-nums;
-}
-.getting p.bad {
-  color: #ffcb7b;
-}
-.getting .row {
+.does {
+  display: flex;
   flex-wrap: wrap;
-  gap: 4px 18px;
-}
-.getting button {
-  min-height: 44px;
   gap: 8px;
-  color: #f3e9f1;
-  font-size: 15px;
+  margin-top: 14px;
+}
+.does:empty {
+  display: none;
+}
+.does .second {
+  flex: 1 1 auto;
+  width: auto;
+  margin: 0;
+  gap: 6px;
+  padding-inline: 8px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.does .second.whole {
+  flex-basis: 100%;
+}
+.does .second svg {
+  width: 18px;
+  height: 18px;
+}
+.second.quiet {
+  background: none;
+  color: var(--dim);
+}
+.second.quiet svg {
+  color: inherit;
+}
+
+/* A heart that fills with every part of the movie, while small pictures fall into it */
+.heart {
+  position: relative;
+  flex: none;
+  width: 128px;
+  height: 140px;
+  padding-top: 12px;
+}
+.heart > svg {
+  position: relative;
+  display: block;
+  width: 128px;
+  height: 128px;
+  overflow: visible;
+  stroke: #ff819e;
+  stroke-width: 3.5;
+  stroke-linejoin: round;
+}
+.inside {
+  position: absolute;
+  inset: 12px 0 0;
+  background: #ff819e1f;
+  clip-path: path('M64 112 16 64C-16 24 36-4 64 28 92-4 144 24 112 64Z');
+}
+.liquid {
+  position: absolute;
+  inset: 0;
+  transform: translateY(calc(112px - var(--full) * 104px));
+  transition: transform 1.5s linear;
+}
+/* Large, almost round shapes. Turning them makes the surface move like water. */
+.liquid span {
+  position: absolute;
+  top: 0;
+  left: -76px;
+  width: 280px;
+  height: 280px;
+  border-radius: 43%;
+  background: linear-gradient(#ff6387, #d93a68);
+}
+.liquid span:first-child {
+  top: -5px;
+  border-radius: 40%;
+  background: #ffb3c4;
+  opacity: 0.55;
+}
+.heart b {
+  position: absolute;
+  inset: 12px 0 0;
+  display: grid;
+  place-items: center;
+  padding-bottom: 14px;
+  color: white;
+  font-size: 25px;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 8px #50102bcc;
+}
+.frames span {
+  position: absolute;
+  z-index: 1;
+  top: -4px;
+  left: 57px;
+  width: 15px;
+  height: 11px;
+  border: solid #fff8fb;
+  border-width: 1px 3px;
+  border-radius: 2px;
+  background: var(--rose);
+  opacity: 0;
+}
+.flows .liquid span {
+  animation: roll 7s linear infinite;
+}
+.flows .liquid span:first-child {
+  animation-duration: 10s;
+  animation-direction: reverse;
+}
+.flows .frames span {
+  animation: fall 2.1s ease-in infinite;
+}
+.flows .frames span:nth-child(2) {
+  animation-delay: 0.7s;
+}
+.flows .frames span:nth-child(3) {
+  animation-delay: 1.4s;
+}
+.flows > svg {
+  animation: beat 2.1s ease-in-out infinite;
+}
+@keyframes roll {
+  to {
+    rotate: 360deg;
+  }
+}
+@keyframes fall {
+  from {
+    opacity: 0;
+    transform: translate(16px, -14px) rotate(35deg);
+  }
+  35% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(0, 42px) rotate(-12deg) scale(0.6);
+  }
+}
+@keyframes beat {
+  50% {
+    filter: drop-shadow(0 0 9px #ff6387b3);
+  }
+}
+.getting.complete .arriving > svg {
+  animation: arrived 0.6s var(--spring);
+}
+@keyframes arrived {
+  from {
+    opacity: 0;
+    scale: 0.2;
+  }
 }
 
 @media (pointer: coarse) {

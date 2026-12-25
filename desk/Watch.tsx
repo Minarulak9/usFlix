@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { DeviceMobile, Monitor } from '@phosphor-icons/react'
+import { DeviceMobile, Monitor, MonitorPlay } from '@phosphor-icons/react'
 import type { DeskView } from '../shared/desk'
 import type { Person } from '../shared/room'
-import { Button, Dialog } from './parts'
+import { Button, Dialog, Panel } from './parts'
 import { act, ask, now, post, say } from './room'
 import { explain } from './words'
 
@@ -40,8 +40,7 @@ export function Watch({ view }: { view: DeskView }) {
   const [pairing, pair] = useState(false)
   const code = pairing && view.remote && !phone ? view.phone : null
   return (
-    <section aria-labelledby="watch">
-      <h2 id="watch">Where will you watch?</h2>
+    <Panel id="watch" icon={<MonitorPlay />} title="Where will you watch?">
       <ul className="rows">
         <li>
           <Monitor />
@@ -96,7 +95,7 @@ export function Watch({ view }: { view: DeskView }) {
         You can also watch somewhere else, or not at all. This page always starts, pauses and skips the
         movie.
       </p>
-    </section>
+    </Panel>
   )
 }
 

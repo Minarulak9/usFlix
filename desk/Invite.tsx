@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowSquareOut, WarningCircle } from '@phosphor-icons/react'
+import {
+  ArrowSquareOut,
+  PaperPlaneTilt,
+  SignOut,
+  SlidersHorizontal,
+  WarningCircle,
+} from '@phosphor-icons/react'
 import type { DeskView } from '../shared/desk'
 import type { Settings } from '../shared/room'
-import { Button, Copy, Toggle } from './parts'
+import { Button, Copy, Panel, Toggle } from './parts'
 import { act, ask, now, post } from './room'
 import { ending, explain, invitation } from './words'
 
@@ -96,8 +102,7 @@ export function KeyForm({ done }: { done?: () => void }) {
 
 export function Invite({ view, first }: { view: DeskView; first: boolean }) {
   return (
-    <section aria-labelledby="invite">
-      <h2 id="invite">Invite people</h2>
+    <Panel id="invite" icon={<PaperPlaneTilt />} title="Invite people">
       {view.remote ? (
         <Open view={view} first={first} />
       ) : view.running ? (
@@ -130,7 +135,7 @@ export function Invite({ view, first }: { view: DeskView; first: boolean }) {
           )}
         </>
       )}
-    </section>
+    </Panel>
   )
 }
 
@@ -205,57 +210,25 @@ function Open({ view, first }: { view: DeskView; first: boolean }) {
 export function Options({ view }: { view: DeskView }) {
   const mb = Math.ceil(view.extras.used / 1048576)
   return (
-    <section aria-labelledby="options">
-      <h2 id="options">Room options</h2>
-      <Toggle
-        on={view.approval}
-        run={(approval) => act('/settings', { approval })}
-        hint="You let each person in yourself."
-      >
-        Ask me before anyone joins
-      </Toggle>
-      <Toggle
-        on={view.locked}
-        run={(locked) => act('/settings', { locked })}
-        hint="Nobody new can join, even with the PIN."
-      >
-        Lock the room
-      </Toggle>
-      <Toggle
-        on={view.settings.call}
-        run={(call) => act('/settings', { call })}
-        hint={
-          view.call.length
-            ? view.call.length + ' in the call now. Turning this off ends it.'
-            : 'People can start a voice or video call. Nobody is connected by itself.'
-        }
-      >
-        Allow calls
-      </Toggle>
-      <Toggle
-        on={view.settings.extras}
-        run={(extras) => act('/settings', { extras })}
-        hint={
-          view.extras.full
-            ? 'Turned off at ' + mb + ' MB to save your ngrok data. You can turn it on again.'
-            : 'They use your ngrok data, ' + mb + ' MB so far. This turns off by itself at 200 MB.'
-        }
-      >
-        Allow photos, GIFs and voice messages
-      </Toggle>
-      <label className="choice">
-        Who can pause and skip
-        <select
-          value={view.settings.control}
-          onChange={(e) => void act('/settings', { control: e.target.value as Settings['control'] })}
+    <Panel id="options" icon={<SlidersHorizontal />} title="Room options">
+      <div className="group">
+        <h3>Joining</h3>
+        <Toggle
+          on={view.approval}
+          run={(approval) => act('/settings', { approval })}
+          hint="You let each person in yourself."
         >
-          <option value="everyone">Everyone</option>
-          <option value="host">Only me</option>
-        </select>
-      </label>
-      <div className="actions">
+          Ask me before anyone joins
+        </Toggle>
+        <Toggle
+          on={view.locked}
+          run={(locked) => act('/settings', { locked })}
+          hint="Nobody new can join, even with the PIN."
+        >
+          Lock the room
+        </Toggle>
         {view.remote && (
-          <>
+          <div className="actions fill">
             <Button
               run={() =>
                 ask(() => ({
@@ -282,9 +255,47 @@ export function Options({ view }: { view: DeskView }) {
                 New PIN
               </Button>
             )}
-          </>
+          </div>
         )}
+      </div>
+      <div className="group">
+        <h3>During the movie</h3>
+        <label className="choice">
+          Who can pause and skip
+          <select
+            value={view.settings.control}
+            onChange={(e) => void act('/settings', { control: e.target.value as Settings['control'] })}
+          >
+            <option value="everyone">Everyone</option>
+            <option value="host">Only me</option>
+          </select>
+        </label>
+        <Toggle
+          on={view.settings.call}
+          run={(call) => act('/settings', { call })}
+          hint={
+            view.call.length
+              ? view.call.length + ' in the call now. Turning this off ends it.'
+              : 'Voice and video. Nobody is connected by itself.'
+          }
+        >
+          Allow calls
+        </Toggle>
+        <Toggle
+          on={view.settings.extras}
+          run={(extras) => act('/settings', { extras })}
+          hint={
+            view.extras.full
+              ? 'Turned off at ' + mb + ' MB to save your ngrok data. You can turn it on again.'
+              : 'They use your ngrok data, ' + mb + ' MB so far. Turns off by itself at 200 MB.'
+          }
+        >
+          Allow photos, GIFs and voice messages
+        </Toggle>
+      </div>
+      <div className="group">
         <Button
+          look="danger"
           run={() =>
             ask(() => ({
               title: 'End the room?',
@@ -294,10 +305,11 @@ export function Options({ view }: { view: DeskView }) {
             }))
           }
         >
+          <SignOut />
           End the room
         </Button>
       </div>
-    </section>
+    </Panel>
   )
 }
 

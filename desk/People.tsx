@@ -1,6 +1,7 @@
+import { UsersThree } from '@phosphor-icons/react'
 import type { DeskView } from '../shared/desk'
 import { CAPACITY, isHost, standing, viewers } from '../shared/room'
-import { Button } from './parts'
+import { Button, Panel } from './parts'
 import { act, ask, stateOf } from './room'
 import { called, names } from './words'
 
@@ -10,13 +11,16 @@ export function People({ view }: { view: DeskView }) {
     // The host has one place, even with two devices.
     count = guests + (viewers(s).some(isHost) ? 1 : 0)
   return (
-    <section aria-labelledby="people">
-      <div className="heading">
-        <h2 id="people">People</h2>
-        <span>
+    <Panel
+      id="people"
+      icon={<UsersThree />}
+      title="People"
+      side={
+        <span className="chip">
           {count} of {CAPACITY}
         </span>
-      </div>
+      }
+    >
       {view.people.length ? (
         <ul className="rows">
           {view.people.map((p) => {
@@ -79,6 +83,6 @@ export function People({ view }: { view: DeskView }) {
           again.
         </p>
       )}
-    </section>
+    </Panel>
   )
 }

@@ -31,7 +31,7 @@ Follow the [easy guide](GUIDE.md) for the steps. The details behind them:
 - **Watch while it downloads** is a choice for people who do not want to wait. It needs an ordinary MP4, a browser that can do it and a connection faster than the movie.
 - **A call never starts by itself.** People join with the microphone and camera off. At most four cameras can be on. A slow connection keeps the voices and pauses the cameras. Nothing is recorded.
 
-**Test on this PC.** Before opening the room, use **Settings → Try it on this PC** and open the link in a private browser window. Two tabs in the same browser profile share a place.
+**Test on this PC.** Before opening the room, use **Settings → Help → Try it on this PC** and open the link in a private browser window. Two tabs in the same browser profile share a place.
 
 ### Talking during the movie
 

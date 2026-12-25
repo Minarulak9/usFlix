@@ -1,5 +1,5 @@
 .room .art {
-  height: clamp(235px, 41dvh, 420px);
+  height: clamp(190px, 30dvh, 380px);
 }
 .room:not(.selected) .content {
   margin-top: -54px;
@@ -9,19 +9,29 @@
   font-size: 15px;
 }
 .room h1 {
-  font-size: clamp(30px, 9vw, 42px);
+  margin: 4px 0 8px;
+  font-size: 19px;
+  line-height: 1.3;
+  letter-spacing: 0;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
 .room.selected h1 {
-  font-size: 30px;
+  font-size: 18px;
 }
 .meta {
-  gap: 7px;
+  flex-wrap: wrap;
+  gap: 6px;
   font-variant-numeric: tabular-nums;
-  font-size: 15px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.meta span {
+  padding: 3px 10px;
+  border-radius: 20px;
+  background: #ffffff14;
 }
 .meta svg {
   color: var(--rose);
@@ -329,7 +339,7 @@ a:focus-visible {
   }
   .room h1,
   .room.selected h1 {
-    font-size: 25px;
+    font-size: 18px;
     margin: 4px 0 6px;
   }
   .room .sub {
@@ -395,10 +405,7 @@ a:focus-visible {
     width: 26px;
   }
   .room h1 {
-    font-size: 28px;
-  }
-  .room .art {
-    height: 226px;
+    font-size: 18px;
   }
   .room footer button {
     font-size: 13px;

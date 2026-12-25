@@ -761,7 +761,9 @@ function useFilm(next?: Film) {
   const old = film
   film = next
   filmStatus = 'ok'
-  shownTitle = next ? history.titleOf(next) || next.suggested : ''
+  const saved = next ? history.titleOf(next) : ''
+  // Places saved by an older UsFlix still have the name of the file.
+  shownTitle = next ? (saved !== next.named && saved) || next.suggested : ''
   room.setFilm(next && next.duration ? describe(next) : null)
   tellSource()
   publish()

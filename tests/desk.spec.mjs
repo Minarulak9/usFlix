@@ -245,6 +245,7 @@ test('other rooms, settings, problems and a stopped server', async () => {
   await press(page, 'Save name')
   await expect(dialog()).toContainText('Saved.')
   expect((await s.pc.room()).hostName).toBe('Minarul')
+  await page.getByRole('tab', { name: 'Help' }).click()
   await press(page, 'About and credits')
   await expect(dialog()).toContainText('created by Minarul Hoque')
   await expect(dialog().getByRole('row', { name: /^react 19/ })).toContainText('MIT')
@@ -314,6 +315,7 @@ test('the ngrok key stays private and local links are never offered as invitatio
   await hidden(first)
 
   await press(page, 'Settings')
+  await page.getByRole('tab', { name: 'Connection' }).click()
   await press(page, 'Change key')
   await expect(field).toHaveAttribute('type', 'password')
   await expect(field).toHaveValue('')
@@ -328,6 +330,7 @@ test('the ngrok key stays private and local links are never offered as invitatio
   await press(page, 'Open the room')
   await expect(page.getByAltText('QR code of the room link')).toBeVisible()
   await press(page, 'Settings')
+  await page.getByRole('tab', { name: 'Connection' }).click()
   await expect(dialog()).toContainText('End the room first to change or forget it.')
   await expect(page.getByRole('button', { name: 'Change key' })).toHaveCount(0)
 })

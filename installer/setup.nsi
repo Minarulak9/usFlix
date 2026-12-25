@@ -232,7 +232,7 @@ UninstPage custom un.Confirm un.Confirmed
 UninstPage instfiles
 
 !macro Pictures scale
-  File "${PICTURES}/art1-${scale}.jpg" "${PICTURES}/art2-${scale}.jpg" "${PICTURES}/art3-${scale}.jpg" "${PICTURES}/art4-${scale}.jpg" "${PICTURES}/*${scale}.bmp"
+  File "${PICTURES}\art1-${scale}.jpg" "${PICTURES}\art2-${scale}.jpg" "${PICTURES}\art3-${scale}.jpg" "${PICTURES}\art4-${scale}.jpg" "${PICTURES}\*${scale}.bmp"
 !macroend
 
 Function .onInit
@@ -309,8 +309,8 @@ Function .onInit
 
   InitPluginsDir
   SetOutPath $PLUGINSDIR
-  File "${ROOT}/LICENSE.txt"
-  File "${APP}/THIRD-PARTY-NOTICES.txt"
+  File "${ROOT}\LICENSE.txt"
+  File "${APP}\THIRD-PARTY-NOTICES.txt"
   ${Select} $Scale
     ${Case} 192
       !insertmacro Pictures 192
@@ -794,20 +794,20 @@ Section
     StrCpy $Why "The folder $INSTDIR could not be made. "
     Abort
   ${EndIf}
-  File "${APP}/*.*"
+  File "${APP}\*.*"
   WriteUninstaller "$INSTDIR\next\Uninstall.exe"
 
   !insertmacro Step 2 "Setting up the player"
   SetOutPath "$INSTDIR\next\runtime"
-  File "${APP}/runtime/*.*"
-  File /r /x bin "${APP}/runtime/dist"
+  File "${APP}\runtime\*.*"
+  File /r /x bin "${APP}\runtime\dist"
 
   !insertmacro Step 3 "Setting up the room"
   SetOutPath "$INSTDIR\next\runtime\dist\bin"
-  File "${APP}/runtime/dist/bin/*.*"
+  File "${APP}\runtime\dist\bin\*.*"
   SetOutPath "$INSTDIR\next\runtime\node_modules"
   ; One line for each package, and a look at the Cancel button after each
-  !include "${PICTURES}/packages.nsh"
+  !include "${PICTURES}\packages.nsh"
   ${If} ${Errors}
     Abort
   ${EndIf}

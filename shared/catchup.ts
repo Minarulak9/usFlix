@@ -16,7 +16,7 @@ const LASTING = 3
 const REST = 2000,
   LONGEST_REST = 90000
 // A start may be this inexact, because a jump at the start would only make it later.
-export const START = 0.4
+export const START = 0.3
 
 export class CatchUp {
   // How long a jump takes on this device, in seconds. Learned from every jump.
@@ -79,7 +79,7 @@ export class CatchUp {
     }
     if (this.factor === 1) {
       this.near = size > SMALL ? this.near + 1 : 0
-      if (this.near >= LASTING) this.factor = 1 + Math.sign(gap) * (size > 0.5 ? 0.06 : 0.03)
+      if (this.near >= LASTING) this.factor = 1 + Math.sign(gap) * (size > 0.25 ? 0.06 : 0.03)
     }
     return { jump: false, factor: this.factor }
   }

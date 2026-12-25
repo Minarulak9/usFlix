@@ -195,6 +195,26 @@ test('every step shows one clear next action', async ({ browser }) => {
   expect([a.errors, b.errors]).toEqual([[], []])
   await Promise.all([a.context().close(), b.context().close()])
 })
+test('a movie that is too heavy for a phone is named as the reason', async ({ browser }) => {
+  const a = await joinHost(browser, pc),
+    b = await joinAs(browser, pc, 'Ana')
+  await getReady(a, movie)
+  await getReady(b, movie)
+  await b.evaluate(() => {
+    const from = performance.now()
+    // Half of all pictures come too late.
+    HTMLVideoElement.prototype.getVideoPlaybackQuality = () => {
+      const total = Math.round((performance.now() - from) / 40)
+      return { totalVideoFrames: total, droppedVideoFrames: Math.round(total / 2) }
+    }
+  })
+  await start(a)
+  await expect(b.getByText('This movie is too heavy for this device')).toBeVisible({ timeout: 50000 })
+  const { people, struggling } = await pc.room()
+  expect(struggling).toEqual([people.find((p) => p.name === 'Ana').id])
+  await expect(a.getByText('too heavy')).toHaveCount(0)
+  await Promise.all([a.context().close(), b.context().close()])
+})
 test('large text keeps every key action reachable', async ({ browser }) => {
   const size = { viewport: { width: 360, height: 640 } }
   const a = await joinHost(browser, pc, size),

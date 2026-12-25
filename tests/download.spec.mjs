@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { at, getReady, joinAs, joinPc, press, row, start } from './helpers.mjs'
+import { at, differentCopy, getReady, joinAs, joinPc, offer, press, row, start } from './helpers.mjs'
 import { serve } from './server.mjs'
 
 const clip = (name) => 'data/lab/fixtures/' + name
@@ -104,6 +104,37 @@ test('a browser that cannot open its own copy says how to go on', async ({ brows
   const file = await (await saved).path()
   await sam.evaluate(() => (window.whole = true))
   await getReady(sam, file)
+})
+
+test('a wrong file makes way for the download', async ({ browser }) => {
+  await room(4470, 'front.mp4', { limit: 20 })
+  const sam = await join(browser, 'Sam')
+  await offer(sam, await differentCopy(clip('front.mp4'), test.info().outputPath('different.mp4')))
+  await expect(sam.getByText('This is a different file')).toBeVisible()
+  await press(sam, 'Download the movie')
+  await expect(sam.getByText('It opens by itself once all of it is here')).toBeVisible()
+  await expect(sam.getByText('This is a different file')).toHaveCount(0)
+  // A second tap would start all over again.
+  await expect(sam.getByRole('button', { name: 'Download the movie' })).toHaveCount(0)
+  await whole(sam)
+  await getReady(sam)
+})
+
+test('a locked phone opens the finished movie when it is back', async ({ browser }) => {
+  await room(4472, 'front.mp4', { limit: 100 })
+  const sam = await join(browser, 'Sam')
+  const lock = (hidden) =>
+    sam.evaluate((is) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => is })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, hidden)
+  await press(sam, 'Download the movie')
+  await lock(true)
+  await whole(sam)
+  await sam.waitForTimeout(1000)
+  expect(await sam.locator('.frame > video').evaluate((v) => v.src)).toBe('')
+  await lock(false)
+  await getReady(sam)
 })
 
 test('many quick jumps end at the last one', async ({ browser }) => {

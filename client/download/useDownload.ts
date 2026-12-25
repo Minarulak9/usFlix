@@ -39,6 +39,8 @@ export function useDownload(player: RefObject<Player | null>, film: Film | null)
       stop: () => mine() && p().unload(),
     })
     current.current = download
+    // A file chosen before was not the right one, or nobody would need this download.
+    if (p().source) p().unload()
     tell('fetching', true)
     void download.start()
   }

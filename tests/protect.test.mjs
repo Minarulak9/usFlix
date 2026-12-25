@@ -171,7 +171,7 @@ test('an installed copy accepts no other program', async (t) => {
 test('numbers from a device are only numbers', () => {
   assert.equal(healthOf('x'), null)
   assert.deepEqual(healthOf({ drift: 'a', ahead: Infinity, delay: 1e9, dropped: -5, name: 'Sam' }), {
-    ...{ drift: 0, ahead: 0, delay: 60000, dropped: -5 },
+    ...{ drift: 0, ahead: 0, delay: 60000, dropped: -5, late: 0, jumps: 0 },
   })
 })
 

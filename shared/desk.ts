@@ -85,6 +85,8 @@ export type DeskView = {
     copies: Copy[]
   }
   call: Caller[]
+  // Devices that are too slow to draw this movie.
+  struggling: string[]
   // Bytes of photos, GIFs and voice messages that went through ngrok. Full means they stopped there.
   extras: { used: number; full: boolean }
   traffic: Usage

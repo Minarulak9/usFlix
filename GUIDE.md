@@ -15,11 +15,11 @@ Watch the same movie together, on phones and PCs. Everyone plays their own copy 
 
 ## Set up once
 
-1. Create a free account at [ngrok.com](https://ngrok.com). It gives your room an address your friends can open.
-2. Double-click **Start UsFlix.cmd**. The dashboard opens in your browser.
-3. Under **Invite people**, open the ngrok key page, copy your key, paste it in and click **Save key**.
+1. Open UsFlix. The first screen is **First, connect ngrok**. ngrok is a free service that gives your room an address your friends can open.
+2. Click **Open ngrok** and create a free account or sign in.
+3. Copy the key under **Your Authtoken**, go back to UsFlix, paste it and click **Save key**.
 
-Keep the key private, like a password. You will not need it again.
+Keep the key private, like a password. You will not need it again. From now on, the bar at the top always shows the next step.
 
 ## Movie night
 
@@ -94,6 +94,7 @@ Next time, choose the same file again and UsFlix offers to continue where you st
 | **This device cannot reach the host’s PC directly** | Use the same Wi-Fi as the PC, or send that person the file another way |
 | **There is not enough free space** | Free some space on that device, then try again |
 | **No sound is playing** or **No picture is showing** | That device cannot play the file. Use an H.264 MP4 with AAC sound for everyone |
+| **This movie is too heavy for this device** | The phone cannot draw it in time, for example 4K. Use a 1080p MP4 with H.264 video for everyone |
 | **Reconnecting** | Wait a moment. The movie goes on for the others |
 
 More detail is in the [README](README.md).

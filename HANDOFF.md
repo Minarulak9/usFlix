@@ -27,6 +27,8 @@ Do not run two of these at the same time. They rebuild `dist/` or need the whole
 - `server/film.ts` opens the movie read-only, describes it and answers byte ranges. `server/native.ts` runs the Go helper for the Windows file window and key protection. Tests set `USFLIX_PICK` to a file that contains the path to choose.
 - `server/online.ts` owns the ngrok connection. It checks the address from outside before the dashboard shows a link.
 - `shared/catchup.ts` decides when a device changes its speed or jumps. Both cost something on phones, so never correct on a single look, and never without a rest after a jump. The first version did, and slow phones jumped again and again. `node tests/stutter-check.mjs <movie> slow` and `iphone` imitate such phones. **Real phones have not confirmed the new version yet.**
+- `lateness()` in `client/player.ts` notices a device that is too slow for the movie. The dashboard names it. `node tests/frames-check.mjs <movie> 6` compares the room page with the bare movie on a slowed processor: both must show the same number of pictures.
+- `desk/Steps.tsx` knows the next step of the evening and shows the ngrok setup alone on a new PC. Only one enabled button may have the main look.
 - `client/source.ts` gives the player one interface for a local file and the PC's own movie. A download is the third.
 - `desk/` asks for `/room` every second and keeps no state of its own about the room.
 

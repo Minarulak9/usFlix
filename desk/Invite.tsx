@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { WarningCircle } from '@phosphor-icons/react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowSquareOut, WarningCircle } from '@phosphor-icons/react'
 import type { DeskView } from '../shared/desk'
 import type { Settings } from '../shared/room'
 import { Button, Copy, Toggle } from './parts'
@@ -8,11 +8,23 @@ import { ending, explain, invitation } from './words'
 
 const refusedKey = (view: DeskView) => !view.running && /not accept your key/.test(view.status)
 
-export function KeyForm({ look, done }: { look?: 'main'; done?: () => void }) {
+// Three steps, and only the next one stands out.
+export function KeyForm({ done }: { done?: () => void }) {
   const [key, setKey] = useState(''),
-    [problem, setProblem] = useState('')
+    [problem, setProblem] = useState(''),
+    [opened, setOpened] = useState(false),
+    field = useRef<HTMLInputElement>(null)
+  // Whoever comes back from the ngrok page has the key and only needs to paste it.
+  useEffect(() => {
+    if (!opened) return
+    const back = () => field.current?.focus()
+    window.addEventListener('focus', back)
+    return () => window.removeEventListener('focus', back)
+  }, [opened])
+  const pasting = opened || !!key
   return (
     <form
+      className="keySteps"
       onSubmit={async (e) => {
         e.preventDefault()
         // An empty key would mean "forget the key".
@@ -28,41 +40,56 @@ export function KeyForm({ look, done }: { look?: 'main'; done?: () => void }) {
       }}
     >
       <ol>
-        <li>
-          Open{' '}
+        <li className={pasting ? 'done' : 'now'}>
+          <b>Sign in to ngrok</b>
+          <p className="hint">A free account is enough. The page opens in your browser.</p>
           <a
+            className={'button ' + (pasting ? 'second' : 'main')}
             href="https://dashboard.ngrok.com/get-started/your-authtoken"
             target="_blank"
             rel="noreferrer"
+            onClick={() => setOpened(true)}
           >
-            your ngrok key page
-          </a>{' '}
-          and sign in. The account is free.
+            <ArrowSquareOut />
+            {opened ? 'Open ngrok again' : 'Open ngrok'}
+          </a>
         </li>
-        <li>Copy the key under “Your Authtoken”.</li>
-        <li>Paste it here.</li>
+        <li className={pasting ? 'now' : ''}>
+          <b>Copy your key</b>
+          <p className="hint">
+            Look for “Your Authtoken” and click the copy button next to it. If you see another page after
+            signing in, click the button above once more.
+          </p>
+        </li>
+        <li className={pasting ? 'now' : ''}>
+          <label className="field">
+            Your ngrok key
+            <input
+              ref={field}
+              type="password"
+              value={key}
+              onChange={(e) => {
+                setKey(e.target.value)
+                setProblem('')
+              }}
+              placeholder="Paste it here"
+              autoComplete="off"
+              spellCheck={false}
+              aria-describedby="keyProblem keyHint"
+              aria-invalid={!!problem}
+            />
+          </label>
+          <p id="keyProblem" className="problem" role="alert">
+            {problem}
+          </p>
+          <Button look={pasting ? 'main' : 'second'} submit>
+            Save key
+          </Button>
+          <p id="keyHint" className="hint">
+            The key stays on this PC. UsFlix never shows it again.
+          </p>
+        </li>
       </ol>
-      <label className="field">
-        Your ngrok key
-        <input
-          type="password"
-          value={key}
-          onChange={(e) => setKey(e.target.value)}
-          autoComplete="off"
-          spellCheck={false}
-          aria-describedby="keyProblem keyHint"
-          aria-invalid={!!problem}
-        />
-      </label>
-      <p id="keyProblem" className="problem" role="alert">
-        {problem}
-      </p>
-      <Button look={look} submit>
-        Save key
-      </Button>
-      <p id="keyHint" className="hint">
-        The key stays on this PC. UsFlix never shows it again.
-      </p>
     </form>
   )
 }
@@ -91,7 +118,7 @@ export function Invite({ view, first }: { view: DeskView; first: boolean }) {
               {!view.key && (
                 <p>Your friends reach this PC through ngrok, a free service. You set it up only once.</p>
               )}
-              <KeyForm look={first ? 'main' : undefined} />
+              <KeyForm />
             </>
           ) : (
             <>

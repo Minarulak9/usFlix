@@ -1,6 +1,6 @@
 [package]
 name = "usflix"
-version = "0.1.1"
+version = "0.1.2"
 description = "UsFlix"
 authors = ["Minarul Hoque"]
 edition = "2021"

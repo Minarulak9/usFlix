@@ -53,7 +53,16 @@ export class Diagnostics {
 }
 
 // How well one device follows the movie. Only plain numbers within limits are accepted.
-export type Health = { drift: number; ahead: number; delay: number; dropped: number }
+export type Health = {
+  drift: number
+  ahead: number
+  delay: number
+  dropped: number
+  late: number
+  jumps: number
+}
+// From this share of pictures that came too late, in percent, a movie visibly stutters.
+export const STUTTER = 15
 export function healthOf(value: any): Health | null {
   if (!value || typeof value !== 'object') return null
   const number = (name: string, limit: number) => {
@@ -65,5 +74,8 @@ export function healthOf(value: any): Health | null {
     ahead: number('ahead', 86400),
     delay: number('delay', 60000),
     dropped: number('dropped', 1e6),
+    // Percent of the pictures since the last report, and how often it had to catch up by a jump.
+    late: number('late', 100),
+    jumps: number('jumps', 1e6),
   }
 }

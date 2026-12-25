@@ -2,6 +2,7 @@ import type { DeskView } from '../shared/desk'
 import { CAPACITY, isHost, standing, viewers } from '../shared/room'
 import { Button } from './parts'
 import { act, ask, stateOf } from './room'
+import { called, names } from './words'
 
 export function People({ view }: { view: DeskView }) {
   const s = stateOf(view),
@@ -65,6 +66,12 @@ export function People({ view }: { view: DeskView }) {
         </ul>
       ) : (
         <p className="hint">Nobody is here yet. People appear here when they join.</p>
+      )}
+      {view.struggling.length > 0 && (
+        <p className="problem" role="status">
+          {names(view.people.filter((p) => view.struggling.includes(p.id)).map(called))}: this movie is
+          too heavy for the device, so it stutters there. A 1080p MP4 with H.264 video plays smoothly.
+        </p>
       )}
       {s.film && view.people.some((p) => standing(s, p) === 'Different file') && (
         <p className="hint">

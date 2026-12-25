@@ -52,6 +52,10 @@ export class Player {
   // Safari, where every change of the speed is visible.
   private catchUp = new CatchUp('webkitSetPresentationMode' in HTMLVideoElement.prototype)
   private jumpedAt = -Infinity
+  private jumps = 0
+  // Pictures so far, and how many reports in a row said that too many came late.
+  private drawn = { total: 0, dropped: 0 }
+  private strained = 0
   private attempt = 0
   private previewTimer?: number
   private retryConnection?: number
@@ -174,7 +178,23 @@ export class Player {
       if (this.samples.length === 1 && this.state?.clock.playing) this.apply()
     })
   }
-  // Four numbers for the host's own report about how well this evening runs.
+  // Percent of the pictures since the last look that this device could not draw in time.
+  private lateness() {
+    const { totalVideoFrames: total = 0, droppedVideoFrames: dropped = 0 } =
+        this.video.getVideoPlaybackQuality?.() ?? {},
+      before = this.drawn,
+      count = total - before.total
+    this.drawn = { total, dropped }
+    // A hidden page draws nothing on purpose, and a new movie counts from zero.
+    const late = document.hidden || count < 100 ? 0 : (100 * (dropped - before.dropped)) / count
+    this.strained = late >= 15 ? this.strained + 1 : 0
+    if (this.strained === 2)
+      this.on.notify(
+        'This movie is too heavy for this device, so it stutters. Close other apps, or ask the host for a 1080p MP4.',
+      )
+    return this.strained < 2 ? 0 : late
+  }
+  // Some numbers for the host's own report about how well this evening runs.
   private report = () => {
     const c = this.state?.clock,
       v = this.video
@@ -186,7 +206,8 @@ export class Player {
     this.socket.emit('health', {
       ...{ drift: v.currentTime - position(c, this.now()), ahead },
       delay: this.samples.at(-1)?.rtt ?? 0,
-      dropped: v.getVideoPlaybackQuality?.().droppedVideoFrames ?? 0,
+      ...{ dropped: v.getVideoPlaybackQuality?.().droppedVideoFrames ?? 0, late: this.lateness() },
+      jumps: this.jumps,
     })
   }
   private measure() {
@@ -396,6 +417,7 @@ export class Player {
   // The movie goes on while this device looks for the new place, so it aims a little ahead.
   private jump(target: number, speed: number, asked = false) {
     this.jumpedAt = performance.now()
+    if (!asked) this.jumps++
     const learning = !asked || !this.source?.stream,
       ahead = this.catchUp.jumped(this.jumpedAt, asked, learning) * speed
     this.video.currentTime = Math.min(target + ahead, this.movie?.duration ?? Infinity)

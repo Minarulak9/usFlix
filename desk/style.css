@@ -131,7 +131,8 @@ ol li {
   padding: 4px 0;
 }
 
-button {
+button,
+a.button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -149,19 +150,25 @@ button {
     background-color 0.15s,
     scale 0.15s;
 }
-button svg {
+button svg,
+a.button svg {
   flex: none;
   width: 22px;
   height: 22px;
 }
-button.main {
+button.main,
+a.button.main {
+  text-decoration: none;
   min-height: 52px;
   padding-inline: 24px;
   background: var(--rose);
   color: var(--ink);
   font-weight: 700;
 }
-button.second {
+button.second,
+a.button.second {
+  color: #fff8fb;
+  text-decoration: none;
   border-color: var(--edge);
   background: #2a2331;
 }
@@ -170,9 +177,11 @@ button.plain {
   color: #ded7e5;
 }
 @media (hover: hover) {
+  a.button.main:hover,
   button.main:not(:disabled):hover {
     background: #ff9bb2;
   }
+  a.button.second:hover,
   button.second:not(:disabled):hover,
   button.plain:not(:disabled):hover {
     background: #3a3143;
@@ -687,6 +696,175 @@ footer button {
   margin: 0 0 12px;
 }
 
+/* The way to the movie night. Only the step that comes next stands out. */
+.steps {
+  margin-bottom: 28px;
+  padding: 14px 20px 16px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #ffffff0a;
+}
+.steps ol {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.steps li {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  padding: 0;
+}
+.steps li:last-child {
+  flex: none;
+}
+.steps li:not(:last-child)::after {
+  content: '';
+  flex: 1;
+  height: 2px;
+  margin: 0 6px;
+  background: var(--edge);
+}
+.steps li.done:not(:last-child)::after {
+  background: var(--mint);
+}
+.steps button {
+  padding-inline: 8px;
+  color: var(--dim);
+}
+.steps button:disabled {
+  border-color: transparent;
+  background: none;
+}
+.steps i,
+.keySteps li::before {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--edge);
+  border-radius: 50%;
+  font-size: 15px;
+  font-style: normal;
+  font-weight: 700;
+}
+.steps i svg {
+  width: 16px;
+  height: 16px;
+}
+.steps .done i {
+  border-color: var(--mint);
+  color: var(--mint);
+}
+.steps .now button {
+  color: #fff;
+}
+.steps .now i,
+.keySteps li.now::before {
+  border-color: var(--rose);
+  background: var(--rose);
+  color: var(--ink);
+}
+.steps .now i {
+  animation: beckon 2s ease-out 3;
+}
+@keyframes beckon {
+  from {
+    box-shadow: 0 0 0 0 #ff819eb0;
+  }
+  70%,
+  to {
+    box-shadow: 0 0 0 14px #ff819e00;
+  }
+}
+.steps p {
+  margin-top: 8px;
+  padding-left: 8px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.setUp {
+  width: min(100%, 720px);
+  margin: 0 auto 40px;
+  padding: 32px 36px;
+  border: 2px solid var(--rose);
+  border-radius: 24px;
+  background: #1c1520;
+  box-shadow: 0 0 60px #ff819e2e;
+}
+.setUp h1 {
+  margin-bottom: 8px;
+  font-size: 38px;
+}
+.setUp h1 + p {
+  margin-bottom: 24px;
+}
+.later {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  margin: 20px 0 -12px;
+}
+.later button {
+  margin-left: -12px;
+}
+.later p {
+  margin: 0;
+}
+.keySteps ol {
+  counter-reset: step;
+  padding: 0;
+  list-style: none;
+}
+.keySteps li {
+  position: relative;
+  padding: 0 0 22px 46px;
+  counter-increment: step;
+}
+.keySteps li:last-child {
+  padding-bottom: 0;
+}
+.keySteps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  background: var(--panel);
+}
+.keySteps li.done::before {
+  content: '✓';
+  border-color: var(--mint);
+  color: var(--mint);
+}
+.keySteps li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 34px;
+  bottom: 4px;
+  left: 14px;
+  width: 2px;
+  background: var(--edge);
+}
+.keySteps b {
+  display: block;
+  padding-top: 2px;
+  font-size: 17px;
+}
+.keySteps .hint {
+  margin: 2px 0 10px;
+}
+.keySteps li:nth-child(2) .hint {
+  margin-bottom: 0;
+}
+.keySteps .field {
+  padding-top: 4px;
+  font-size: 17px;
+}
+.keySteps button + .hint {
+  margin: 12px 0 0;
+}
 @media (max-width: 700px) {
   #root {
     width: calc(100% - 32px);
@@ -757,5 +935,25 @@ footer button {
     width: 100%;
     opacity: 0.6;
     animation: none;
+  }
+}
+
+@media (max-width: 1000px) {
+  .steps li:not(.now) span {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .steps {
+    padding-inline: 8px;
+  }
+  .steps button {
+    padding-inline: 4px;
+  }
+  .setUp {
+    padding: 24px 18px;
+  }
+  .setUp h1 {
+    font-size: 30px;
   }
 }

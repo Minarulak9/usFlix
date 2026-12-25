@@ -58,6 +58,16 @@ function explain(err: any) {
   return 'This browser could not store the movie. A private window often cannot. Try a normal one.'
 }
 class Unplayable extends Error {}
+const visible = () =>
+  new Promise<void>((done) => {
+    if (!document.hidden) return done()
+    const look = () => {
+      if (document.hidden) return
+      document.removeEventListener('visibilitychange', look)
+      done()
+    }
+    document.addEventListener('visibilitychange', look)
+  })
 
 // One movie on its way from the PC to this device. Once every byte was checked, it is an ordinary
 // file and opens by itself. Whoever does not want to wait can watch while the rest arrives.
@@ -251,7 +261,16 @@ export class Download {
     this.set('complete', { speed: 0 })
     // The copy stays available when this browser cannot open it from its own storage.
     this.swapping = true
-    const opened = await this.on.play(this.source(url))
+    let opened = false
+    // A locked phone opens nothing, which says nothing about the movie.
+    for (let locked = true; !opened && locked && !this.closed;) {
+      await visible()
+      locked = false
+      const notice = () => (locked ||= document.hidden)
+      document.addEventListener('visibilitychange', notice)
+      if (!this.closed) opened = await this.on.play(this.source(url))
+      document.removeEventListener('visibilitychange', notice)
+    }
     this.swapping = false
     if (!opened && !this.closed)
       this.set('complete', {

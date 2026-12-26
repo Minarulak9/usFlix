@@ -4,7 +4,6 @@ import {
   mayControl,
   position,
   PROTOCOL,
-  rateFor,
   type Closing,
   type Command,
   type Movie,
@@ -13,6 +12,7 @@ import {
   type Seat,
   type State,
 } from '../shared/room'
+import { CatchUp, START } from '../shared/catchup'
 import { metadata, pcMovie, type Source } from './source'
 
 export type Preview = 'off' | 'starting' | 'playing' | 'checked'
@@ -49,7 +49,13 @@ export class Player {
   private timers: number[] = []
   private start?: number
   private dropping?: number
-  private late = 0
+  // Safari, where every change of the speed is visible.
+  private catchUp = new CatchUp('webkitSetPresentationMode' in HTMLVideoElement.prototype)
+  private jumpedAt = -Infinity
+  private jumps = 0
+  // Pictures so far, and how many reports in a row said that too many came late.
+  private drawn = { total: 0, dropped: 0 }
+  private strained = 0
   private attempt = 0
   private previewTimer?: number
   private retryConnection?: number
@@ -159,14 +165,36 @@ export class Player {
     s.timeout(3000).emit('time', (err: unknown, t: number) => {
       if (err || !s.connected) return
       const end = performance.now()
-      this.samples.push({ rtt: end - start, offset: t - performance.timeOrigin - (start + end) / 2 })
-      this.samples = this.samples.slice(-8)
+      const sample = { rtt: end - start, offset: t - performance.timeOrigin - (start + end) / 2 }
+      // Each answer is wrong by at most half its way. More than that means that the clock of this
+      // device stood still, for example while a phone slept, so the older answers are useless.
+      if (this.samples.some((x) => Math.abs(x.offset - sample.offset) > (x.rtt + sample.rtt) / 2 + 50))
+        this.samples = []
+      this.samples.push(sample)
+      // Three minutes. A shorter memory forgets the best answer, and the clock would wander.
+      this.samples = this.samples.slice(-24)
       this.on.latency(Math.round(end - start))
       this.offset = this.samples.reduce((a, b) => (a.rtt < b.rtt ? a : b)).offset
       if (this.samples.length === 1 && this.state?.clock.playing) this.apply()
     })
   }
-  // Four numbers for the host's own report about how well this evening runs.
+  // Percent of the pictures since the last look that this device could not draw in time.
+  private lateness() {
+    const { totalVideoFrames: total = 0, droppedVideoFrames: dropped = 0 } =
+        this.video.getVideoPlaybackQuality?.() ?? {},
+      before = this.drawn,
+      count = total - before.total
+    this.drawn = { total, dropped }
+    // A hidden page draws nothing on purpose, and a new movie counts from zero.
+    const late = document.hidden || count < 100 ? 0 : (100 * (dropped - before.dropped)) / count
+    this.strained = late >= 15 ? this.strained + 1 : 0
+    if (this.strained === 2)
+      this.on.notify(
+        'This movie is too heavy for this device, so it stutters. Close other apps, or ask the host for a 1080p MP4.',
+      )
+    return this.strained < 2 ? 0 : late
+  }
+  // Some numbers for the host's own report about how well this evening runs.
   private report = () => {
     const c = this.state?.clock,
       v = this.video
@@ -178,7 +206,8 @@ export class Player {
     this.socket.emit('health', {
       ...{ drift: v.currentTime - position(c, this.now()), ahead },
       delay: this.samples.at(-1)?.rtt ?? 0,
-      dropped: v.getVideoPlaybackQuality?.().droppedVideoFrames ?? 0,
+      ...{ dropped: v.getVideoPlaybackQuality?.().droppedVideoFrames ?? 0, late: this.lateness() },
+      jumps: this.jumps,
     })
   }
   private measure() {
@@ -230,6 +259,7 @@ export class Player {
   }
 
   // The movie file
+  // Answers whether this browser could open it.
   async load(source: Source) {
     this.clear()
     this.loading = true
@@ -240,13 +270,16 @@ export class Player {
     try {
       await metadata(this.video, source.url)
       const movie = await source.identify(this.video.duration)
-      if (source !== this.source) return
+      if (source !== this.source) return true
       this.movie = movie
       this.loading = false
       if (this.connected) this.socket.emit('file', movie)
       this.on.source(source, false)
+      return true
     } catch {
-      if (source === this.source) this.broken()
+      if (source !== this.source) return true
+      this.broken()
+      return false
     }
   }
   // The same movie from another place. Nobody else notices, and this device catches up.
@@ -346,7 +379,7 @@ export class Player {
     const c = this.state?.clock,
       v = this.video
     if (!c || !this.connected || !this.unlocked || !this.movie || this.held) return
-    this.late = 0
+    this.catchUp.reset()
     if (!c.playing) {
       this.freeze()
       if (Math.abs(v.currentTime - c.pos) > 0.03) v.currentTime = c.pos
@@ -355,8 +388,8 @@ export class Player {
     const run = () => {
       if (!this.unlocked || !this.connected || this.held) return
       const target = position(c, this.now())
-      if (Math.abs(target - v.currentTime) > 0.06) v.currentTime = target
-      v.playbackRate = c.speed
+      if (Math.abs(target - v.currentTime) > START * c.speed) this.jump(target, c.speed, true)
+      if (v.playbackRate !== c.speed) v.playbackRate = c.speed
       const id = ++this.attempt
       this.ours = false
       if (v.paused)
@@ -377,20 +410,25 @@ export class Player {
     this.watchSupply(c.playing && this.now() > c.at)
     if (!c.playing || v.seeking || v.ended || v.paused || v.readyState < 3 || this.now() < c.at) return
     const target = position(c, this.now()),
-      d = target - v.currentTime
-    if (Math.abs(d) > 0.5) {
-      v.playbackRate = c.speed
-      v.currentTime = target
-      this.late = 0
-    } else {
-      this.late = Math.abs(d) < 0.1 ? 0 : this.late + 1
-      const rate = this.late >= 2 ? rateFor(d, c.speed) : c.speed
-      if (v.playbackRate !== rate) v.playbackRate = rate
-    }
+      { jump, factor } = this.catchUp.look((target - v.currentTime) / c.speed, performance.now())
+    if (v.playbackRate !== c.speed * factor) v.playbackRate = c.speed * factor
+    if (jump) this.jump(target, c.speed)
+  }
+  // The movie goes on while this device looks for the new place, so it aims a little ahead.
+  private jump(target: number, speed: number, asked = false) {
+    this.jumpedAt = performance.now()
+    if (!asked) this.jumps++
+    const learning = !asked || !this.source?.stream,
+      ahead = this.catchUp.jumped(this.jumpedAt, asked, learning) * speed
+    this.video.currentTime = Math.min(target + ahead, this.movie?.duration ?? Infinity)
   }
   // Tells the room when the picture runs dry, and when it is back.
   private watchSupply(playing: boolean) {
-    const dry = this.video.readyState < 3 && !this.video.ended
+    // Looking for a new place in a file is not running dry. Otherwise one slow phone stops
+    // everybody. A movie that still arrives may lack the scene, so there the room has to wait.
+    const looking =
+        !this.source?.stream && this.video.seeking && performance.now() - this.jumpedAt < 5000,
+      dry = this.video.readyState < 3 && !this.video.ended && !looking
     if (!dry) {
       this.dryAt = 0
       if (this.stalled) this.socket.emit('stall', false)

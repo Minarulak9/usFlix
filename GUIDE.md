@@ -8,18 +8,18 @@ Watch the same movie together, on phones and PCs. Everyone plays their own copy 
 
 1. **Pick the movie file.** Use an MP4 with H.264 video and AAC sound. Others may have no sound or picture on a phone.
 2. **Decide how your friends get it.**
-   - **From UsFlix:** they download it in the room and can watch while it arrives. This works best on the same Wi-Fi, and does not work between all networks.
+   - **From UsFlix:** they download it in the room and it opens by itself. Let them come early, because all of it should arrive before you start. This works best on the same Wi-Fi, and does not work between all networks.
    - **Before the evening:** send everyone the same file, for example with a Google Drive link. Do not send it as a WhatsApp video, because that changes the file. On an iPhone, the movie should open from the **Files** app.
 
 > First time? Do this whole guide once with a one-minute clip.
 
 ## Set up once
 
-1. Create a free account at [ngrok.com](https://ngrok.com). It gives your room an address your friends can open.
-2. Double-click **Start UsFlix.cmd**. The dashboard opens in your browser.
-3. Under **Invite people**, open the ngrok key page, copy your key, paste it in and click **Save key**.
+1. Open UsFlix. The first screen is **First, connect ngrok**. ngrok is a free service that gives your room an address your friends can open.
+2. Click **Open ngrok** and create a free account or sign in.
+3. Copy the key under **Your Authtoken**, go back to UsFlix, paste it and click **Save key**.
 
-Keep the key private, like a password. You will not need it again.
+Keep the key private, like a password. You will not need it again. From now on, the bar at the top always shows the next step.
 
 ## Movie night
 
@@ -39,7 +39,7 @@ Keep the key private, like a password. You will not need it again.
 
 1. Open the link. On an iPhone, use Safari. If a page from ngrok appears first, tap **Visit Site**.
 2. Type a name and the PIN, then tap **Join room**.
-3. Tap **Download & watch**, or **Choose local file** if you already have the movie. On an iPhone, choose it from **Files**, not Photos.
+3. Tap **Download the movie** and keep the page open until it opens by itself, or tap **Choose local file** if you already have the movie. On an iPhone, choose it from **Files**, not Photos.
 4. Tap **Check picture & sound**. If you can see and hear it, tap **I’m ready**.
 
 When people are ready, start the movie from the dashboard or from your own device. You can start without someone who is slow. They join in at the right moment later.
@@ -94,6 +94,7 @@ Next time, choose the same file again and UsFlix offers to continue where you st
 | **This device cannot reach the host’s PC directly** | Use the same Wi-Fi as the PC, or send that person the file another way |
 | **There is not enough free space** | Free some space on that device, then try again |
 | **No sound is playing** or **No picture is showing** | That device cannot play the file. Use an H.264 MP4 with AAC sound for everyone |
+| **This movie is too heavy for this device** | The phone cannot draw it in time, for example 4K. Use a 1080p MP4 with H.264 video for everyone |
 | **Reconnecting** | Wait a moment. The movie goes on for the others |
 
 More detail is in the [README](README.md).

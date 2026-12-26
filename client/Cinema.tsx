@@ -4,6 +4,7 @@ import {
   ArrowsOut,
   ChatCircle,
   Check,
+  CloudArrowDown,
   DeviceMobile,
   DownloadSimple,
   FileVideo,
@@ -434,6 +435,29 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
       if (fetching) return null
       return (
         <>
+          <div className="offer">
+            {offered ? <CloudArrowDown /> : <FileVideo />}
+            <p>
+              <b>
+                {!offered
+                  ? 'Open your copy'
+                  : download.kept === 1
+                    ? 'The movie is on this device'
+                    : download.kept
+                      ? 'Part of the movie is here'
+                      : 'Get the movie'}
+              </b>
+              <span>
+                {file.loading
+                  ? 'Checking your movie file…'
+                  : !offered
+                    ? 'Everyone plays their own copy of the same file. It stays on your device.'
+                    : download.kept === 1
+                      ? 'You can watch it without downloading it again.'
+                      : size(film!.bytes) + ' from the host’s PC. It opens by itself when it is here.'}
+              </span>
+            </p>
+          </div>
           {offered && (
             <button className="main" disabled={disabled} onClick={() => void download.start()}>
               <DownloadSimple weight="bold" />
@@ -441,9 +465,10 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
                 ? 'Watch the downloaded copy'
                 : download.kept
                   ? 'Continue the download'
-                  : 'Download & watch'}
+                  : 'Download the movie'}
             </button>
           )}
+          {offered && <p className="or">Already have the same file?</p>}
           <button className={offered ? 'second' : 'main'} disabled={disabled} onClick={pick}>
             <FileVideo />
             {file.loading ? 'Checking file…' : different ? 'Choose another file' : 'Choose local file'}
@@ -495,13 +520,13 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
     if (started)
       return (
         <>
-          <QuickEmoji react={react} disabled={!online} />
           {!remote && (
             <button className="main" onClick={() => cinema(true)}>
               <ArrowsOut />
               Cinema view
             </button>
           )}
+          <QuickEmoji react={react} disabled={!online} />
         </>
       )
     if (!host)
@@ -545,6 +570,7 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
       </>
     )
   }
+  const next = steps()
   const callBar = state && (
     <CallBar
       {...{ call, state, id, big }}
@@ -717,31 +743,24 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
         </div>
         <div className="content">
           <h1>{title}</h1>
-          {loaded && !remote ? (
+          {(film || (loaded && !remote)) && !over && (
             <p className="meta row">
-              {time(duration)}
-              {height > 0 ? ' · ' + height + 'p' : ''}
-              {seat !== 'pc' && !different && !over && !playing && !testing && !download.getting && (
-                <button onClick={pick}>
-                  <FileVideo />
-                  Change file
-                </button>
-              )}
+              {duration > 0 && <span>{time(duration)}</span>}
+              {loaded && !remote && height > 0 && <span>{height}p</span>}
+              {film && <span>{size(film.bytes)}</span>}
+              {loaded &&
+                !remote &&
+                seat !== 'pc' &&
+                !different &&
+                !playing &&
+                !testing &&
+                !download.getting && (
+                  <button onClick={pick}>
+                    <FileVideo />
+                    Change file
+                  </button>
+                )}
             </p>
-          ) : (
-            !room.error &&
-            !remote &&
-            seat !== 'pc' && (
-              <p className="sub">
-                {file.loading
-                  ? 'Checking your movie file…'
-                  : offered
-                    ? 'You can watch while the movie downloads. It is ' +
-                      size(film!.bytes) +
-                      '. If you already have the same file, use that.'
-                    : 'Everyone plays their own copy of the same file. It stays on your device.'}
-              </p>
-            )
           )}
           {hint && (
             <p role="status" className="hint">
@@ -754,15 +773,20 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
               {callBar}
             </>
           )}
-          {steps()}
-          {!over && !remote && <Getting download={download} started={started} />}
+          {next && <div className="block">{next}</div>}
+          {!over && !remote && (
+            <Getting download={download} watching={!!file.source} started={started} />
+          )}
           {!over && state && (
-            <ul className="seats" aria-live="polite" aria-label="People in this room">
-              {me && <PersonRow state={state} person={me} you />}
-              {others.map((x) => (
-                <PersonRow key={x.id} state={state} person={x} you={false} />
-              ))}
-            </ul>
+            <div className="block">
+              <h2>In the room</h2>
+              <ul className="seats" aria-live="polite" aria-label="People in this room">
+                {me && <PersonRow state={state} person={me} you />}
+                {others.map((x) => (
+                  <PersonRow key={x.id} state={state} person={x} you={false} />
+                ))}
+              </ul>
+            </div>
           )}
           {!over && (
             <footer>

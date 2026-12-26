@@ -64,6 +64,12 @@ export function warning(film: DeskFilm, preview: Preview) {
   if (preview === 'dark') return 'The movie shows no picture here. ' + advice
   if (film.video && !/^avc[13]\./.test(film.video))
     return videoName(film.video) + ' video does not play on every phone. ' + advice
+  // Phones have to draw every picture themselves. Beyond this, many cannot do it in time.
+  const rate = film.duration ? (film.bytes * 8) / film.duration / 1e6 : 0
+  if (film.width * film.height > 1920 * 1200)
+    return `This movie is ${film.width} × ${film.height}. It can stutter on phones. A 1080p copy plays smoothly on all of them.`
+  if (rate > 30)
+    return `This file needs ${Math.round(rate)} Mbit for every second, which can stutter on older phones. A smaller 1080p copy is safer.`
   // These H.264 profiles store more colour than phones can decode.
   if (/^avc[13]\.(6e|7a|f4)/i.test(film.video))
     return 'This kind of H.264 video (10-bit or 4:2:2) does not play on most phones. ' + advice
@@ -94,7 +100,7 @@ PIN: ${pin}
 
 If you see a page from ngrok, tap Visit Site. If the room then says that the link is not complete, open the link above once more. ${
     share
-      ? 'You can download the movie in the room and watch while it arrives. Use Wi-Fi if you can.'
+      ? 'You can download the movie in the room. Come a little earlier and use Wi-Fi if you can.'
       : 'Have the same movie file ready on your phone.'
   }`
 

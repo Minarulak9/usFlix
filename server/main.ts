@@ -9,7 +9,7 @@ import { Access, Allowance, cleanName, Pace, type Member } from './access.js'
 import { Room } from './timeline.js'
 import { disk, History } from './history.js'
 import { pages } from './assets.js'
-import { Diagnostics, healthOf, type Health } from './diagnostics.js'
+import { Diagnostics, healthOf, STUTTER, type Health } from './diagnostics.js'
 import { inside } from './setup.js'
 import { budgets, Traffic } from './traffic.js'
 import { Chat, bucket } from './chat.js'
@@ -761,7 +761,9 @@ function useFilm(next?: Film) {
   const old = film
   film = next
   filmStatus = 'ok'
-  shownTitle = next ? history.titleOf(next) || next.suggested : ''
+  const saved = next ? history.titleOf(next) : ''
+  // Places saved by an older UsFlix still have the name of the file.
+  shownTitle = next ? (saved !== next.named && saved) || next.suggested : ''
   room.setFilm(next && next.duration ? describe(next) : null)
   tellSource()
   publish()
@@ -901,6 +903,9 @@ consoleApp.get('/room', async (_, res: Response) => {
       copies: share.copies((id) => room.find(id)?.name),
     },
     call: call.people,
+    struggling: room.state.clock.started
+      ? room.state.people.filter((p) => (health.get(p.id)?.late ?? 0) >= STUTTER).map((p) => p.id)
+      : [],
     extras: { used: extras.used, full: extras.full },
     ...{ traffic: traffic.view(), unsaved: disk.failing },
     places: history.places(),

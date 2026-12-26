@@ -13,6 +13,7 @@ import { People } from './People'
 import { Playback } from './Playback'
 import { ask, movieOf, quit, refresh, stateOf, useDesk } from './room'
 import { About, Settings } from './Settings'
+import { SetUp, Steps } from './Steps'
 import { Watch } from './Watch'
 import './style.css'
 
@@ -20,7 +21,10 @@ function Board({ view }: { view: DeskView }) {
   const chooser = useChoose(view),
     [sheet, open] = useState<'' | 'settings' | 'about' | 'join'>('')
   const chosen = !!view.film || !!movieOf(view),
-    { started } = view.clock
+    { started } = view.clock,
+    [later, putOff] = useState(false)
+  // Friends cannot join without the key, so a new PC starts with nothing else.
+  const setUp = !view.key && !later && !chosen && !view.running && !view.people.length
   // Only the next step is highlighted: choose, open the room, invite, start.
   const inviting = chosen && !started && !watching(stateOf(view)).length && !view.guarded
   return (
@@ -56,22 +60,27 @@ function Board({ view }: { view: DeskView }) {
           {view.unsaved &&
             'UsFlix cannot save on this PC, perhaps because the disk is full. The movie goes on, but your place in it may be lost.'}
         </p>
-        <div className="columns">
-          <div className="movieSide">
-            {started && <Playback view={view} />}
-            {chosen ? (
-              <Chosen view={view} choose={chooser.choose} picking={chooser.picking} />
-            ) : (
-              <EmptyMovie view={view} choose={chooser.choose} picking={chooser.picking} />
-            )}
-            <Watch view={view} />
+        {!started && <Steps view={view} setUp={chosen ? undefined : () => putOff(false)} />}
+        {setUp ? (
+          <SetUp later={() => putOff(true)} />
+        ) : (
+          <div className="columns">
+            <div className="movieSide" id="movie">
+              {started && <Playback view={view} />}
+              {chosen ? (
+                <Chosen view={view} choose={chooser.choose} picking={chooser.picking} />
+              ) : (
+                <EmptyMovie view={view} choose={chooser.choose} picking={chooser.picking} />
+              )}
+              {(chosen || view.running || view.people.length > 0) && <Watch view={view} />}
+            </div>
+            <div className="peopleSide">
+              <Invite view={view} first={inviting} />
+              {(view.running || view.people.length > 0) && <People view={view} />}
+              {(view.running || view.people.length > 0) && <Options view={view} />}
+            </div>
           </div>
-          <div className="peopleSide">
-            <Invite view={view} first={inviting} />
-            <People view={view} />
-            {(view.running || view.people.length > 0) && <Options view={view} />}
-          </div>
-        </div>
+        )}
       </main>
       <footer>
         <p>

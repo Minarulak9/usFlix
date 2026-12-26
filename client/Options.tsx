@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { ArrowsClockwise, Minus, PictureInPicture, Plus, SignOut } from '@phosphor-icons/react'
+import { ArrowsClockwise, Info, Minus, PictureInPicture, Plus, SignOut } from '@phosphor-icons/react'
 import { speeds } from '../shared/room'
 import { About } from './About'
 import { Sheet } from './Screen'
@@ -127,6 +127,7 @@ export function Options({
         </section>
       )}
       <section className="actions">
+        <h3>This device</h3>
         {watching && (
           <button onClick={resync}>
             <ArrowsClockwise />
@@ -139,13 +140,14 @@ export function Options({
             Small window
           </button>
         )}
-        <button onClick={() => open('leave')}>
-          <SignOut />
-          Leave room
+        <button onClick={() => open('about')}>
+          <Info />
+          About UsFlix
         </button>
       </section>
-      <button className="quietLink" onClick={() => open('about')}>
-        About UsFlix
+      <button className="second leave" onClick={() => open('leave')}>
+        <SignOut />
+        Leave room
       </button>
     </Sheet>
   )

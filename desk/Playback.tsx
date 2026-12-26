@@ -44,7 +44,7 @@ export function Start({ view, broken }: { view: DeskView; broken: boolean }) {
       ? `Start with ${ready.length}, without ${missing.replace('people', 'others')}`
       : 'Start the movie'
   return (
-    <section className="start" aria-label="Start the movie">
+    <section className="start" id="start" aria-label="Start the movie">
       <div className="actions">
         <Button look="main" disabled={!ready.length} run={() => start(view.resume ? 'resume' : 'play')}>
           <Play weight="fill" />

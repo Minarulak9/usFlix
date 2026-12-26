@@ -545,6 +545,8 @@ test('a shared gift, a voice message and a room without extras', async ({ browse
       }
     })
     const { rev } = await clock()
+    // A tap also hides the buttons when they are still there from the step before.
+    await expect(cleo.locator('.frame.clean')).toHaveCount(1)
     await cleo.locator('video').click({ position: { x: 24, y: 24 } })
     await cleo.locator('.controls').getByLabel('Forward 10 seconds').click()
     await expect.poll(async () => (await clock()).rev, { timeout: 1500 }).toBeGreaterThan(rev)

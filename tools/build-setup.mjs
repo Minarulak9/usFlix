@@ -23,6 +23,8 @@ const app = resolve('dist/app/UsFlix'),
 if (!existsSync(join(app, 'UsFlix.exe'))) throw Error('Run "npm run app" first.')
 if (readFileSync('LICENSE.txt', 'utf8') !== readFileSync(join(app, 'LICENSE.txt'), 'utf8'))
   throw Error('LICENSE.txt has changed. Run "npm run app" again.')
+if (JSON.parse(readFileSync(join(app, 'runtime/installed.json'), 'utf8')).version !== version)
+  throw Error('The app is another version. Run "npm run app" again.')
 // A person who accepted these terms is asked again only when this number changes.
 const terms = readFileSync('LICENSE.txt', 'utf8').match(/License terms, version (\d+)/)?.[1]
 if (!terms) throw Error('LICENSE.txt does not say its version.')

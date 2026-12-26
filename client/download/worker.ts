@@ -1,11 +1,18 @@
 // Owns the movie file in the browser's private storage. Everything heavy happens here: checking,
 // writing, reading and building segments. The page itself only passes messages.
 import { locate, MovieError, parse, type Index, type Track } from '../../shared/media'
+import { tracksOf } from './container'
 import { initialization, mime, piece, ranges, segment, startAt } from './fragment'
 import { hex, read } from '../../shared/wire'
 import { CHUNK, erase, HEAD, headOf, MAP_NAME, MOVIE_NAME, ROW, same, type Wanted } from './saved'
 
 type Need = { need: number[] }
+type Facts = {
+  duration: number
+  tracks: { kind: 'video' | 'audio'; mime: string }[]
+  // It can only be played once all of it is here.
+  whole?: boolean
+}
 const post = (message: unknown, transfer: Transferable[] = []) =>
   (self as unknown as DedicatedWorkerGlobalScope).postMessage(message, transfer)
 
@@ -167,17 +174,26 @@ const commands = {
     }
   },
   // Finds and reads the movie's index, or says which chunks it needs for that.
-  index(): Need | { duration: number; tracks: { kind: 'video' | 'audio'; mime: string }[] } {
+  index(): Need | Facts {
     if (!index) {
       let wanted = new Set<number>()
-      const place = locate({
-        size,
-        read: (at, length) => ((wanted = missing(at, length)).size ? null : fetchBytes(at, length)),
-      })
-      if ('at' in place) wanted = missing(place.at, place.length)
-      if (wanted.size) return { need: [...wanted] }
-      if ('need' in place) return { need: [] }
-      index = parse(fetchBytes(place.at, place.length))
+      try {
+        const place = locate({
+          size,
+          read: (at, length) => ((wanted = missing(at, length)).size ? null : fetchBytes(at, length)),
+        })
+        if ('at' in place) wanted = missing(place.at, place.length)
+        if (wanted.size) return { need: [...wanted] }
+        if ('need' in place) return { need: [] }
+        index = parse(fetchBytes(place.at, place.length))
+      } catch (err) {
+        if (!(err instanceof MovieError)) throw err
+        // Not an ordinary MP4, for example an MKV. The PC's own player opened it, so a browser may
+        // do the same with the complete file.
+        const length = Math.min(chunk, size)
+        if ((wanted = missing(0, length)).size) return { need: [...wanted] }
+        return { duration: 0, tracks: tracksOf(fetchBytes(0, length)), whole: true }
+      }
     }
     return {
       duration: index.duration,

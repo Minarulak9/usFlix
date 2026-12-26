@@ -1,18 +1,36 @@
-import { useEffect, useState } from 'react'
-import { WarningCircle } from '@phosphor-icons/react'
+import { useEffect, useRef, useState } from 'react'
+import {
+  ArrowSquareOut,
+  PaperPlaneTilt,
+  SignOut,
+  SlidersHorizontal,
+  WarningCircle,
+} from '@phosphor-icons/react'
 import type { DeskView } from '../shared/desk'
 import type { Settings } from '../shared/room'
-import { Button, Copy, Toggle } from './parts'
+import { Button, Copy, Panel, Toggle } from './parts'
 import { act, ask, now, post } from './room'
 import { ending, explain, invitation } from './words'
 
 const refusedKey = (view: DeskView) => !view.running && /not accept your key/.test(view.status)
 
-export function KeyForm({ look, done }: { look?: 'main'; done?: () => void }) {
+// Three steps, and only the next one stands out.
+export function KeyForm({ done }: { done?: () => void }) {
   const [key, setKey] = useState(''),
-    [problem, setProblem] = useState('')
+    [problem, setProblem] = useState(''),
+    [opened, setOpened] = useState(false),
+    field = useRef<HTMLInputElement>(null)
+  // Whoever comes back from the ngrok page has the key and only needs to paste it.
+  useEffect(() => {
+    if (!opened) return
+    const back = () => field.current?.focus()
+    window.addEventListener('focus', back)
+    return () => window.removeEventListener('focus', back)
+  }, [opened])
+  const pasting = opened || !!key
   return (
     <form
+      className="keySteps"
       onSubmit={async (e) => {
         e.preventDefault()
         // An empty key would mean "forget the key".
@@ -28,49 +46,63 @@ export function KeyForm({ look, done }: { look?: 'main'; done?: () => void }) {
       }}
     >
       <ol>
-        <li>
-          Open{' '}
+        <li className={pasting ? 'done' : 'now'}>
+          <b>Sign in to ngrok</b>
+          <p className="hint">A free account is enough. The page opens in your browser.</p>
           <a
+            className={'button ' + (pasting ? 'second' : 'main')}
             href="https://dashboard.ngrok.com/get-started/your-authtoken"
             target="_blank"
             rel="noreferrer"
+            onClick={() => setOpened(true)}
           >
-            your ngrok key page
-          </a>{' '}
-          and sign in. The account is free.
+            <ArrowSquareOut />
+            {opened ? 'Open ngrok again' : 'Open ngrok'}
+          </a>
         </li>
-        <li>Copy the key under “Your Authtoken”.</li>
-        <li>Paste it here.</li>
+        <li className={pasting ? 'now' : ''}>
+          <b>Copy your key</b>
+          <p className="hint">
+            Look for “Your Authtoken” and click the copy button next to it. If you see another page after
+            signing in, click the button above once more.
+          </p>
+        </li>
+        <li className={pasting ? 'now' : ''}>
+          <label className="field">
+            Your ngrok key
+            <input
+              ref={field}
+              type="password"
+              value={key}
+              onChange={(e) => {
+                setKey(e.target.value)
+                setProblem('')
+              }}
+              placeholder="Paste it here"
+              autoComplete="off"
+              spellCheck={false}
+              aria-describedby="keyProblem keyHint"
+              aria-invalid={!!problem}
+            />
+          </label>
+          <p id="keyProblem" className="problem" role="alert">
+            {problem}
+          </p>
+          <Button look={pasting ? 'main' : 'second'} submit>
+            Save key
+          </Button>
+          <p id="keyHint" className="hint">
+            The key stays on this PC. UsFlix never shows it again.
+          </p>
+        </li>
       </ol>
-      <label className="field">
-        Your ngrok key
-        <input
-          type="password"
-          value={key}
-          onChange={(e) => setKey(e.target.value)}
-          autoComplete="off"
-          spellCheck={false}
-          aria-describedby="keyProblem keyHint"
-          aria-invalid={!!problem}
-        />
-      </label>
-      <p id="keyProblem" className="problem" role="alert">
-        {problem}
-      </p>
-      <Button look={look} submit>
-        Save key
-      </Button>
-      <p id="keyHint" className="hint">
-        The key stays on this PC. UsFlix never shows it again.
-      </p>
     </form>
   )
 }
 
 export function Invite({ view, first }: { view: DeskView; first: boolean }) {
   return (
-    <section aria-labelledby="invite">
-      <h2 id="invite">Invite people</h2>
+    <Panel id="invite" icon={<PaperPlaneTilt />} title="Invite people">
       {view.remote ? (
         <Open view={view} first={first} />
       ) : view.running ? (
@@ -91,7 +123,7 @@ export function Invite({ view, first }: { view: DeskView; first: boolean }) {
               {!view.key && (
                 <p>Your friends reach this PC through ngrok, a free service. You set it up only once.</p>
               )}
-              <KeyForm look={first ? 'main' : undefined} />
+              <KeyForm />
             </>
           ) : (
             <>
@@ -103,7 +135,7 @@ export function Invite({ view, first }: { view: DeskView; first: boolean }) {
           )}
         </>
       )}
-    </section>
+    </Panel>
   )
 }
 
@@ -178,57 +210,25 @@ function Open({ view, first }: { view: DeskView; first: boolean }) {
 export function Options({ view }: { view: DeskView }) {
   const mb = Math.ceil(view.extras.used / 1048576)
   return (
-    <section aria-labelledby="options">
-      <h2 id="options">Room options</h2>
-      <Toggle
-        on={view.approval}
-        run={(approval) => act('/settings', { approval })}
-        hint="You let each person in yourself."
-      >
-        Ask me before anyone joins
-      </Toggle>
-      <Toggle
-        on={view.locked}
-        run={(locked) => act('/settings', { locked })}
-        hint="Nobody new can join, even with the PIN."
-      >
-        Lock the room
-      </Toggle>
-      <Toggle
-        on={view.settings.call}
-        run={(call) => act('/settings', { call })}
-        hint={
-          view.call.length
-            ? view.call.length + ' in the call now. Turning this off ends it.'
-            : 'People can start a voice or video call. Nobody is connected by itself.'
-        }
-      >
-        Allow calls
-      </Toggle>
-      <Toggle
-        on={view.settings.extras}
-        run={(extras) => act('/settings', { extras })}
-        hint={
-          view.extras.full
-            ? 'Turned off at ' + mb + ' MB to save your ngrok data. You can turn it on again.'
-            : 'They use your ngrok data, ' + mb + ' MB so far. This turns off by itself at 200 MB.'
-        }
-      >
-        Allow photos, GIFs and voice messages
-      </Toggle>
-      <label className="choice">
-        Who can pause and skip
-        <select
-          value={view.settings.control}
-          onChange={(e) => void act('/settings', { control: e.target.value as Settings['control'] })}
+    <Panel id="options" icon={<SlidersHorizontal />} title="Room options">
+      <div className="group">
+        <h3>Joining</h3>
+        <Toggle
+          on={view.approval}
+          run={(approval) => act('/settings', { approval })}
+          hint="You let each person in yourself."
         >
-          <option value="everyone">Everyone</option>
-          <option value="host">Only me</option>
-        </select>
-      </label>
-      <div className="actions">
+          Ask me before anyone joins
+        </Toggle>
+        <Toggle
+          on={view.locked}
+          run={(locked) => act('/settings', { locked })}
+          hint="Nobody new can join, even with the PIN."
+        >
+          Lock the room
+        </Toggle>
         {view.remote && (
-          <>
+          <div className="actions fill">
             <Button
               run={() =>
                 ask(() => ({
@@ -255,9 +255,47 @@ export function Options({ view }: { view: DeskView }) {
                 New PIN
               </Button>
             )}
-          </>
+          </div>
         )}
+      </div>
+      <div className="group">
+        <h3>During the movie</h3>
+        <label className="choice">
+          Who can pause and skip
+          <select
+            value={view.settings.control}
+            onChange={(e) => void act('/settings', { control: e.target.value as Settings['control'] })}
+          >
+            <option value="everyone">Everyone</option>
+            <option value="host">Only me</option>
+          </select>
+        </label>
+        <Toggle
+          on={view.settings.call}
+          run={(call) => act('/settings', { call })}
+          hint={
+            view.call.length
+              ? view.call.length + ' in the call now. Turning this off ends it.'
+              : 'Voice and video. Nobody is connected by itself.'
+          }
+        >
+          Allow calls
+        </Toggle>
+        <Toggle
+          on={view.settings.extras}
+          run={(extras) => act('/settings', { extras })}
+          hint={
+            view.extras.full
+              ? 'Turned off at ' + mb + ' MB to save your ngrok data. You can turn it on again.'
+              : 'They use your ngrok data, ' + mb + ' MB so far. Turns off by itself at 200 MB.'
+          }
+        >
+          Allow photos, GIFs and voice messages
+        </Toggle>
+      </div>
+      <div className="group">
         <Button
+          look="danger"
           run={() =>
             ask(() => ({
               title: 'End the room?',
@@ -267,10 +305,11 @@ export function Options({ view }: { view: DeskView }) {
             }))
           }
         >
+          <SignOut />
           End the room
         </Button>
       </div>
-    </section>
+    </Panel>
   )
 }
 

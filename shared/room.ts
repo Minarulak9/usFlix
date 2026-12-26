@@ -92,11 +92,6 @@ export const unready = (s: State) => viewers(s).filter((p) => p.online && !activ
 export const mayControl = (s: State, p: Person) =>
   isHost(p) || (s.settings.control === 'everyone' && active(s, p))
 
-// How fast to play so that a small gap closes without a visible jump.
-export function rateFor(drift: number, speed = 1) {
-  return Math.abs(drift) < 0.1 ? speed : speed * (drift > 0 ? 1.03 : 0.97)
-}
-
 // Who wrote something. It keeps its name after that person has left.
 export type Author = { id: string; name: string; host: boolean }
 // Both devices of the host speak as one person.

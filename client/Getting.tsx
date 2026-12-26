@@ -1,4 +1,5 @@
-import { DownloadSimple, Pause, Play, Trash } from '@phosphor-icons/react'
+import type { CSSProperties } from 'react'
+import { CheckCircle, DownloadSimple, FilmSlate, Pause, Play, Trash } from '@phosphor-icons/react'
 import type { Getting as State } from './download/download'
 import type { useDownload } from './download/useDownload'
 
@@ -8,12 +9,13 @@ const minutes = (seconds: number) =>
   seconds < 60 ? 'less than a minute' : 'about ' + Math.round(seconds / 60) + ' min'
 
 // Whether the rest arrives faster than the movie needs it.
-function advice({ stored, size, speed, duration, whole }: State) {
-  if (whole) return 'This browser plays the movie once all of it is here.'
+function advice({ stored, size, speed, duration }: State) {
   if (!speed || stored >= size) return ''
   const wait = (size - stored) / speed - duration * 0.9
   return wait > 20
-    ? 'This connection is slower than the movie. Wait ' + minutes(wait) + ' before you start.'
+    ? 'This connection is slower than the movie. It would stop again and again. Wait ' +
+        minutes(wait) +
+        ' before you start.'
     : 'Fast enough to watch now.'
 }
 function words(g: State) {
@@ -34,7 +36,7 @@ function words(g: State) {
     case 'checking':
       return 'Everything arrived. Checking it…'
     case 'complete':
-      return 'Downloaded and checked. ' + size(g.size) + ' on this device.'
+      return g.problem || size(g.size) + ' on this device.'
     case 'paused':
       return 'Download paused at ' + done + '.'
     case 'lost':
@@ -47,56 +49,115 @@ function words(g: State) {
       return g.problem
   }
 }
+const titles: Partial<Record<State['phase'], string>> = {
+  queued: 'Waiting for your turn',
+  downloading: 'Your movie is on its way',
+  checking: 'Almost there',
+  paused: 'Taking a break',
+}
+
+// The heart fills up as the movie arrives. The number for screen readers is in the progress bar.
+function Heart({ percent, flows }: { percent: number; flows: boolean }) {
+  return (
+    <div
+      className={'heart' + (flows ? ' flows' : '')}
+      style={{ '--full': percent / 100 } as CSSProperties}
+      aria-hidden="true"
+    >
+      <span className="frames">
+        <span />
+        <span />
+        <span />
+      </span>
+      <span className="inside">
+        <span className="liquid">
+          <span />
+          <span />
+        </span>
+      </span>
+      <svg viewBox="0 0 128 128" fill="none">
+        <path d="M64 112 16 64C-16 24 36-4 64 28 92-4 144 24 112 64Z" />
+      </svg>
+      <b>{percent}%</b>
+    </div>
+  )
+}
+
 export function Getting({
   download,
+  watching,
   started,
 }: {
   download: ReturnType<typeof useDownload>
+  // The movie plays already while the rest arrives.
+  watching: boolean
   started: boolean
 }) {
   const g = download.getting
   if (!g) return null
   const failed = ['unreachable', 'stopped', 'failed'].includes(g.phase),
     going = ['queued', 'connecting', 'preparing', 'downloading', 'lost'].includes(g.phase),
-    percent = Math.floor((100 * g.stored) / g.size)
+    percent = Math.floor((100 * g.stored) / g.size),
+    complete = g.phase === 'complete',
+    // Next to a playing movie a thin bar is enough, and it leaves the phone its strength.
+    heart = !failed && !complete && !watching
   return (
-    <section className="getting" aria-label="Movie download">
-      {!failed && g.phase !== 'complete' && (
-        <progress max={100} value={percent} aria-label="Downloaded">
+    <section className={'block getting ' + g.phase} aria-label="Movie download">
+      <div className="arriving">
+        {heart && (
+          <Heart percent={percent} flows={g.phase === 'downloading' || g.phase === 'preparing'} />
+        )}
+        {complete && !g.problem && <CheckCircle weight="fill" />}
+        <div>
+          {complete && !g.problem && <b>Downloaded and checked</b>}
+          {!failed && !complete && titles[g.phase] && <b>{titles[g.phase]}</b>}
+          <p className={failed ? 'bad' : ''} role={failed ? 'alert' : undefined}>
+            {words(g)}
+          </p>
+          {g.phase === 'downloading' && !watching && (
+            <p>It opens by itself once all of it is here. Keep this page open.</p>
+          )}
+          {g.phase === 'downloading' && !started && watching && <p>{advice(g)}</p>}
+        </div>
+      </div>
+      {!failed && !complete && (
+        <progress className={heart ? 'sr-only' : ''} max={100} value={percent} aria-label="Downloaded">
           {percent}%
         </progress>
       )}
-      <p className={failed ? 'bad' : ''} role={failed ? 'alert' : undefined}>
-        {words(g)}
-      </p>
-      {g.phase === 'downloading' && !started && <p>{advice(g)}</p>}
-      <div className="row">
+      <div className="does">
+        {g.phase === 'downloading' && g.early && !watching && (
+          <button className="second whole" onClick={download.watchNow} title={advice(g)}>
+            <FilmSlate />
+            Watch while it downloads
+          </button>
+        )}
         {going && (
-          <button onClick={download.pause}>
+          <button className="second" onClick={download.pause}>
             <Pause />
             Pause download
           </button>
         )}
         {g.phase === 'paused' && (
-          <button onClick={download.resume}>
-            <Play />
+          <button className="second" onClick={download.resume}>
+            <Play weight="fill" />
             Go on
           </button>
         )}
-        {g.phase === 'complete' && (
-          <button onClick={() => void download.save()}>
+        {complete && (
+          <button className="second" onClick={() => void download.save()}>
             <DownloadSimple />
             Save a copy
           </button>
         )}
         {(going || g.phase === 'paused') && !started && (
-          <button onClick={() => void download.remove()}>
+          <button className="second quiet" onClick={() => void download.remove()}>
             <Trash />
             Cancel and delete
           </button>
         )}
-        {g.phase === 'complete' && !started && (
-          <button onClick={() => void download.remove()}>
+        {complete && !started && (
+          <button className="second quiet" onClick={() => void download.remove()}>
             <Trash />
             Delete from this device
           </button>

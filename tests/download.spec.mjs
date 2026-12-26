@@ -1,7 +1,10 @@
 import { test, expect } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { at, getReady, joinAs, joinPc, press, row, start } from './helpers.mjs'
+import { homedir } from 'node:os'
+import { join as path } from 'node:path'
+import { at, differentCopy, getReady, joinAs, joinPc, offer, press, row, start } from './helpers.mjs'
 import { serve } from './server.mjs'
 
 const clip = (name) => 'data/lab/fixtures/' + name
@@ -42,8 +45,9 @@ for (const [i, name] of ['front.mp4', 'end.mp4', 'vbr-longgop.mp4'].entries())
     const host = await joinPc(browser, s.pc)
     pages.push(host)
     const sam = await join(browser, 'Sam')
-    await press(sam, 'Download & watch')
+    await press(sam, 'Download the movie')
     await expect(row(host, 'Sam')).toContainText('Getting the movie')
+    await press(sam, 'Watch while it downloads')
     await getReady(sam)
     await getReady(host)
     expect(await percent(sam)).toBeLessThan(90)
@@ -68,10 +72,79 @@ for (const [i, name] of ['front.mp4', 'end.mp4', 'vbr-longgop.mp4'].entries())
     expect((await s.pc.room()).clock.playing).toBe(true)
   })
 
+test('the whole movie opens by itself as an ordinary file', async ({ browser }) => {
+  await room(4466, 'front.mp4', { limit: 20 })
+  const sam = await join(browser, 'Sam')
+  await press(sam, 'Download the movie')
+  await expect(sam.getByText('It opens by itself once all of it is here')).toBeVisible()
+  // Nothing opens early, because nobody asked for it.
+  await expect(sam.getByRole('button', { name: 'Check picture & sound' })).toHaveCount(0)
+  await whole(sam)
+  await getReady(sam)
+  // Every place is there at once, also the end.
+  expect(await sam.locator('.frame > video').evaluate((v) => v.seekable.end(0))).toBeGreaterThan(70.5)
+  await s.pc.post('/command', { action: 'play', rev: (await s.pc.room()).clock.rev })
+  await s.pc.post('/command', { action: 'seek', pos: 70, rev: (await s.pc.room()).clock.rev })
+  await expect.poll(() => at(sam), { timeout: 9000 }).toBeGreaterThan(70.5)
+})
+
+test('a browser that cannot open its own copy says how to go on', async ({ browser }) => {
+  await room(4468, 'front.mp4', { limit: 100 })
+  const sam = await join(browser, 'Sam')
+  await sam.evaluate(() => {
+    const src = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src')
+    Object.defineProperty(HTMLMediaElement.prototype, 'src', {
+      ...src,
+      set(url) {
+        src.set.call(this, window.whole ? url : url && 'blob:nothing')
+      },
+    })
+  })
+  await press(sam, 'Download the movie')
+  await expect(sam.getByText('Tap Save a copy, then Choose local file')).toBeVisible({ timeout: 60000 })
+  const saved = sam.waitForEvent('download')
+  await press(sam, 'Save a copy')
+  const file = await (await saved).path()
+  await sam.evaluate(() => (window.whole = true))
+  await getReady(sam, file)
+})
+
+test('a wrong file makes way for the download', async ({ browser }) => {
+  await room(4470, 'front.mp4', { limit: 20 })
+  const sam = await join(browser, 'Sam')
+  await offer(sam, await differentCopy(clip('front.mp4'), test.info().outputPath('different.mp4')))
+  await expect(sam.getByText('This is a different file')).toBeVisible()
+  await press(sam, 'Download the movie')
+  await expect(sam.getByText('It opens by itself once all of it is here')).toBeVisible()
+  await expect(sam.getByText('This is a different file')).toHaveCount(0)
+  // A second tap would start all over again.
+  await expect(sam.getByRole('button', { name: 'Download the movie' })).toHaveCount(0)
+  await whole(sam)
+  await getReady(sam)
+})
+
+test('a locked phone opens the finished movie when it is back', async ({ browser }) => {
+  await room(4472, 'front.mp4', { limit: 100 })
+  const sam = await join(browser, 'Sam')
+  const lock = (hidden) =>
+    sam.evaluate((is) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => is })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, hidden)
+  await press(sam, 'Download the movie')
+  await lock(true)
+  await whole(sam)
+  await sam.waitForTimeout(1000)
+  expect(await sam.locator('.frame > video').evaluate((v) => v.src)).toBe('')
+  await lock(false)
+  await getReady(sam)
+})
+
 test('many quick jumps end at the last one', async ({ browser }) => {
   await room(4464, 'vbr-longgop.mp4', { limit: 50 })
   const sam = await join(browser, 'Sam')
-  await press(sam, 'Download & watch')
+  await press(sam, 'Download the movie')
+  await press(sam, 'Watch while it downloads')
   await getReady(sam)
   const command = async (action, more) =>
     s.pc.post('/command', { action, rev: (await s.pc.room()).clock.rev, ...more })
@@ -87,7 +160,7 @@ test('many quick jumps end at the last one', async ({ browser }) => {
 test('a reloaded page goes on, and a whole copy needs the PC no more', async ({ browser }) => {
   await room(4456, 'front.mp4', { limit: 10 })
   const sam = await join(browser, 'Sam')
-  await press(sam, 'Download & watch')
+  await press(sam, 'Download the movie')
   await expect.poll(() => percent(sam), { timeout: 40000 }).toBeGreaterThan(40)
   await sam.reload()
   await s.pc.post('/share', { limit: 0 })
@@ -115,9 +188,9 @@ test('pausing, waiting for a turn and stopping', async ({ browser }) => {
   await room(4458, 'front.mp4', { limit: 5, atOnce: 1 })
   const sam = await join(browser, 'Sam'),
     ana = await join(browser, 'Ana')
-  await press(sam, 'Download & watch')
+  await press(sam, 'Download the movie')
   await expect.poll(() => percent(sam), { timeout: 30000 }).toBeGreaterThan(5)
-  await press(ana, 'Download & watch')
+  await press(ana, 'Download the movie')
   await expect(ana.getByText('You are next')).toBeVisible()
   await press(sam, 'Pause download')
   await expect(sam.getByText('Download paused')).toBeVisible()
@@ -133,7 +206,41 @@ test('pausing, waiting for a turn and stopping', async ({ browser }) => {
 test('a movie this device cannot play is refused early', async ({ browser }) => {
   await room(4460, 'ac3.mp4', { limit: 20 })
   const sam = await join(browser, 'Sam')
-  await press(sam, 'Download & watch')
+  await press(sam, 'Download the movie')
+  await expect(sam.getByText('This device cannot play the movie')).toBeVisible({ timeout: 20000 })
+})
+
+const ffmpeg = path(process.env.USFLIX_TOOLS ?? path(homedir(), 'usflix-tools'), 'ffmpeg/ffmpeg.exe')
+// The PC's player names the length, because UsFlix does not read this kind of file itself.
+async function mkvRoom(port, from, name) {
+  test.skip(!existsSync(ffmpeg), 'Needs ffmpeg.')
+  const file = test.info().outputPath(name)
+  execFileSync(ffmpeg, ['-v', 'error', '-y', '-i', clip(from), '-c', 'copy', file])
+  s = await serve({ after: (done) => cleanup.push(done) }, port)
+  await s.pc.post('/film/path', { path: file })
+  const { version } = (await s.pc.room()).film
+  await s.pc.post('/film/measure', { version, duration: 72 })
+  expect((await s.pc.post('/share', { on: true })).status).toBe(204)
+  return file
+}
+test('an MKV movie arrives whole, opens by itself and keeps its kind', async ({ browser }) => {
+  const file = await mkvRoom(4486, 'front.mp4', 'movie.mkv')
+  const sam = await join(browser, 'Sam')
+  await press(sam, 'Download the movie')
+  await whole(sam)
+  await expect(sam.getByRole('button', { name: 'Watch while it downloads' })).toHaveCount(0)
+  await getReady(sam)
+  const saving = sam.waitForEvent('download')
+  await press(sam, 'Save a copy')
+  const saved = await saving
+  expect(saved.suggestedFilename()).toMatch(/\.mkv$/)
+  expect((await readFile(await saved.path())).equals(await readFile(file))).toBe(true)
+})
+
+test('an MKV movie with sound this device cannot play is refused early', async ({ browser }) => {
+  await mkvRoom(4488, 'ac3.mp4', 'ac3.mkv')
+  const sam = await join(browser, 'Sam')
+  await press(sam, 'Download the movie')
   await expect(sam.getByText('This device cannot play the movie')).toBeVisible({ timeout: 20000 })
 })
 
@@ -148,8 +255,8 @@ test('without a direct way it says so and offers the own copy', async ({ browser
     })
     await route.fulfill({ response: r, json: { sdp: strip((await r.json()).sdp) } })
   })
-  await press(sam, 'Download & watch')
+  await press(sam, 'Download the movie')
   await expect(sam.getByText('cannot reach the host’s PC directly')).toBeVisible({ timeout: 45000 })
-  await expect(sam.getByRole('button', { name: 'Download & watch' })).toBeEnabled()
+  await expect(sam.getByRole('button', { name: 'Download the movie' })).toBeEnabled()
   await expect(sam.getByRole('button', { name: 'Choose local file' })).toBeEnabled()
 })

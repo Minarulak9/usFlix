@@ -6,7 +6,7 @@ A private movie room for up to eight people, on phones and PCs. Your Windows PC 
 
 **Returning to development?** [Read the handoff](HANDOFF.md).
 
-**UsFlix 2.0, phases 2 to 7.** The host chooses a movie on the PC, opens a room and shares one link and a four-digit PIN. Everyone plays their own copy of the file, or downloads it from the host and watches while it arrives. The PC keeps the group in sync. People can also join a voice and video call. See the [implementation plan](USFLIX-2-IMPLEMENTATION-PLAN.md). Testing on a real iPhone is still pending.
+**UsFlix 2.0, phases 2 to 7.** The host chooses a movie on the PC, opens a room and shares one link and a four-digit PIN. Everyone plays their own copy of the file, or downloads it from the host. The PC keeps the group in sync. People can also join a voice and video call. See the [implementation plan](USFLIX-2-IMPLEMENTATION-PLAN.md). Testing on a real iPhone is still pending.
 
 ## Host a movie night
 
@@ -19,7 +19,7 @@ Follow the [easy guide](GUIDE.md) for the steps. The details behind them:
 - **Starting** needs one ready person. Starting without somebody is always a separate, named choice.
 - **A phone call, a hidden page or a lost connection** stops only that device. In a room of two the movie also waits a moment later, so nobody watches alone.
 - **Slow playback** on one device makes the group wait for up to 15 seconds. After that the others go on, and the slow device catches up.
-- **Sync.** Small differences are corrected by playing up to 3% faster or slower, bigger ones with one jump.
+- **Sync.** A lasting gap closes by playing 3 to 6% faster or slower for a while, a big one with one jump. Each device learns how long a jump takes and aims ahead by that. Safari stops the picture at every change of the speed, so there only a jump is used, and a gap of up to 0.6 seconds stays.
 - **Subtitles** in SRT or VTT format stay on the device that opened them. Their timing can be shifted there.
 
 ### Sending the movie and calls
@@ -27,10 +27,11 @@ Follow the [easy guide](GUIDE.md) for the steps. The details behind them:
 - **Direct only.** The movie and calls go straight between the PC and each device, encrypted, and never through ngrok. No outside server helps to find a way, so some networks cannot connect. The same Wi-Fi is the most reliable. UsFlix then says so and offers the person's own copy.
 - **Downloads are off** until the host allows them, and off again for every new movie. Two people download at a time and the others wait in line. The host can change that and limit the upload.
 - **Every part is checked** with SHA-256. After a reload or a lost connection the download goes on with what is missing. When the host stops sharing, unfinished copies stop playing and complete ones stay.
-- **Playing during the download** needs an ordinary MP4 and a browser that can do it. Older iPhones play the movie once all of it has arrived.
+- **The complete movie opens by itself** and then plays from the device, without needing the connection. If a browser cannot open it, the page asks to save it and choose the saved file.
+- **Watch while it downloads** is a choice for people who do not want to wait. It needs an ordinary MP4, a browser that can do it and a connection faster than the movie.
 - **A call never starts by itself.** People join with the microphone and camera off. At most four cameras can be on. A slow connection keeps the voices and pauses the cameras. Nothing is recorded.
 
-**Test on this PC.** Before opening the room, use **Settings → Try it on this PC** and open the link in a private browser window. Two tabs in the same browser profile share a place.
+**Test on this PC.** Before opening the room, use **Settings → Help → Try it on this PC** and open the link in a private browser window. Two tabs in the same browser profile share a place.
 
 ### Talking during the movie
 

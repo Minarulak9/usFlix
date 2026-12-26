@@ -13,7 +13,7 @@ export function Button({
   children,
 }: {
   run?: () => unknown
-  look?: 'main' | 'second' | 'plain'
+  look?: 'main' | 'second' | 'plain' | 'danger'
   disabled?: boolean
   label?: string
   submit?: boolean
@@ -39,6 +39,32 @@ export function Button({
     >
       {children}
     </button>
+  )
+}
+
+// One group of the page: a picture, a name, and what belongs together.
+export function Panel({
+  id,
+  icon,
+  title,
+  side,
+  children,
+}: {
+  id: string
+  icon: ReactNode
+  title: string
+  side?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <section className="panel" aria-labelledby={id}>
+      <div className="heading">
+        {icon}
+        <h2 id={id}>{title}</h2>
+        {side}
+      </div>
+      {children}
+    </section>
   )
 }
 
@@ -117,10 +143,12 @@ let opener: Element | null = null
 export function Dialog({
   title,
   close,
+  className,
   children,
 }: {
   title: string
   close: () => void
+  className?: string
   children: ReactNode
 }) {
   const [before] = useState(() => {
@@ -139,7 +167,7 @@ export function Dialog({
     [],
   )
   return (
-    <Sheet title={title} close={close} closeLabel="Close">
+    <Sheet title={title} close={close} className={className} closeLabel="Close">
       {children}
     </Sheet>
   )

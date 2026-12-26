@@ -1,4 +1,5 @@
 import type { Movie } from '../shared/room'
+import { neat } from '../shared/title'
 
 // One way to play a movie, wherever its bytes come from.
 export type Source = {
@@ -31,7 +32,7 @@ export function localFile(file: File): Source {
   const url = URL.createObjectURL(file)
   return {
     url,
-    label: file.name.replace(/\.[^.]+$/, ''),
+    label: neat(file.name.replace(/\.[^.]+$/, '')),
     identify: (duration) => inspect(file, duration),
     release: () => URL.revokeObjectURL(url),
   }

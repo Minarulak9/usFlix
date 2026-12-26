@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { FilmSlate, PencilSimple, WarningCircle } from '@phosphor-icons/react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowsLeftRight, FilmSlate, PencilSimple, Trash, WarningCircle } from '@phosphor-icons/react'
 import { time } from '../client/Screen'
+import { neat } from '../shared/title'
 import type { DeskFilm, DeskView } from '../shared/desk'
 import { Button, Dialog } from './parts'
 import { Start } from './Playback'
@@ -132,7 +133,7 @@ function Places({ view, choose }: { view: DeskView; choose: () => unknown }) {
         {view.places.map((p) => (
           <li key={p.id}>
             <div className="who">
-              <b>{p.title}</b>
+              <b>{neat(p.title)}</b>
               <span>
                 Stopped at {time(p.seconds)} of {time(p.duration)}, {when(p.updated)}
               </span>
@@ -185,14 +186,12 @@ function Player({ film, found }: { film: DeskFilm; found: (p: Preview) => void }
           }}
         />
       </div>
-      <figcaption>
-        Only you see and hear this preview. It does not start the movie for anybody.
-      </figcaption>
+      <figcaption>Private preview. Only you see and hear it.</figcaption>
     </figure>
   )
 }
 
-function Title({ view, children }: { view: DeskView; children: ReactNode }) {
+function Title({ view }: { view: DeskView }) {
   const film = view.film
   const [draft, setDraft] = useState<string>(),
     button = useRef<HTMLButtonElement>(null)
@@ -202,18 +201,21 @@ function Title({ view, children }: { view: DeskView; children: ReactNode }) {
     return (
       <div className="title">
         <h1>The movie on your own device</h1>
-        {children}
       </div>
     )
   if (draft === undefined)
     return (
       <div className="title">
         <h1>{film.title || film.suggested}</h1>
-        <button ref={button} className="plain" onClick={() => setDraft(film.title || film.suggested)}>
+        <button
+          ref={button}
+          className="plain"
+          aria-label="Edit title"
+          title="Edit title"
+          onClick={() => setDraft(film.title || film.suggested)}
+        >
           <PencilSimple />
-          Edit title
         </button>
-        {children}
       </div>
     )
   const done = () => {
@@ -259,45 +261,55 @@ export function Chosen({ view, choose, picking }: { view: DeskView } & Omit<Choo
   const broken = !!film && !film.duration && (preview === 'error' || film.problem === 'damaged')
   return (
     <>
-      {film && !clock.started && <Player key={film.url} film={film} found={setPreview} />}
-      <section className="movie" aria-label="Movie">
-        <Title view={view}>
-          <Button look="plain" run={choose}>
-            {film ? 'Change movie' : 'Choose a movie here'}
-          </Button>
-          {film && (
-            <Button look="plain" run={remove}>
-              Remove movie
-            </Button>
-          )}
-        </Title>
-        {picking && <Waiting />}
-        <p className="facts">
-          {film ? (
-            <>
-              {film.duration > 0 && <span>{time(film.duration)}</span>}
-              {facts(film).map((text) => (
-                <span key={text}>{text}</span>
-              ))}
-            </>
-          ) : (
-            'You chose it on your phone or in your own view, so there is no preview here.'
-          )}
-        </p>
-        <div role="status">
-          {problem && (
-            <p className="problem">
-              <WarningCircle />
-              {problem}
+      <section className="movie panel" aria-label="Movie">
+        <div className="movieTop">
+          {film && !clock.started && <Player key={film.url} film={film} found={setPreview} />}
+          <div className="movieInfo">
+            <Title view={view} />
+            <p className="facts">
+              {film ? (
+                <>
+                  {film.duration > 0 && <span>{time(film.duration)}</span>}
+                  {facts(film).map((text) => (
+                    <span key={text}>{text}</span>
+                  ))}
+                </>
+              ) : (
+                'You chose it on your phone or in your own view, so there is no preview here.'
+              )}
             </p>
-          )}
+            <div role="status">
+              {problem && (
+                <p className="problem">
+                  <WarningCircle />
+                  {problem}
+                </p>
+              )}
+            </div>
+            {picking && <Waiting />}
+            <div className="actions">
+              <Button run={choose}>
+                <ArrowsLeftRight />
+                {film ? 'Change movie' : 'Choose a movie here'}
+              </Button>
+              {film && (
+                <Button look="plain" run={remove}>
+                  <Trash />
+                  Remove movie
+                </Button>
+              )}
+            </div>
+          </div>
         </div>
-        {!clock.started && !view.share.on && (
-          <p className="hint">Send your friends the same file. They choose it on their phone.</p>
-        )}
+        {!clock.started && <Start view={view} broken={broken} />}
       </section>
-      {!clock.started && <Start view={view} broken={broken} />}
-      {film && film.duration > 0 && view.share.available && <Share view={view} film={film} />}
+      {film && film.duration > 0 && view.share.available ? (
+        <Share view={view} film={film} />
+      ) : (
+        !clock.started && (
+          <p className="hint">Send your friends the same file. They choose it on their phone.</p>
+        )
+      )}
     </>
   )
 }

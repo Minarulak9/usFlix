@@ -10,10 +10,14 @@ const Managed = (globalThis as any).ManagedMediaSource as
   (typeof MediaSource & { new (): Source }) | undefined
 const MediaKind = Managed ?? (globalThis.MediaSource as typeof MediaSource | undefined)
 
-export type Facts = { duration: number; tracks: { kind: 'video' | 'audio'; mime: string }[] }
+export type Facts = {
+  duration: number
+  tracks: { kind: 'video' | 'audio'; mime: string }[]
+  whole?: boolean
+}
 // Whether this browser can play such a movie before it is complete.
-export const canStream = ({ tracks }: Facts) =>
-  !!MediaKind && tracks.every((t) => MediaKind.isTypeSupported(t.mime))
+export const canStream = ({ tracks, whole }: Facts) =>
+  !whole && !!MediaKind && tracks.every((t) => MediaKind.isTypeSupported(t.mime))
 type Lane = { kind: 'video' | 'audio'; buffer: SourceBuffer; from: number; done: boolean; busy: boolean }
 export class Unplayable extends Error {}
 

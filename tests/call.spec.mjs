@@ -188,7 +188,8 @@ test('the call fills the screen while the movie waits, and moves over the pictur
   await sam.mouse.down()
   await sam.mouse.move(-300, 900, { steps: 6 })
   await sam.mouse.up()
-  expect((await box.boundingBox()).x).toBeLessThan(12)
+  // The whole picture may still be sliding in after the phone was turned.
+  await expect.poll(async () => (await box.boundingBox()).x).toBeLessThan(12)
   expect(await inside()).toBe(true)
   expect(await live(sam)).toEqual(['video'])
 

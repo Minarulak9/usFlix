@@ -3,6 +3,7 @@ import { open, stat, type FileHandle } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import type { Request, Response } from 'express'
+import { neat } from '../shared/title.js'
 import { locate, MovieError, parse, type Problem, type Track } from '../shared/media.js'
 
 const SAMPLE = 32768,
@@ -47,6 +48,8 @@ export class Film {
   readonly token = randomBytes(32).toString('hex')
   readonly bytes: number
   readonly sample: string
+  // The name of the file, and what people see instead.
+  readonly named: string
   readonly suggested: string
   // Seconds, or 0 when only a player can tell. The dashboard's preview then fills it in.
   duration: number
@@ -95,7 +98,8 @@ export class Film {
     this.numbered = numbered && opened.ino !== 0n
     this.bytes = Number(opened.size)
     this.sample = sample
-    this.suggested = basename(path, extname(path)).replace(/\s+/g, ' ').trim() || 'Movie'
+    this.named = basename(path, extname(path)).replace(/\s+/g, ' ').trim()
+    this.suggested = neat(this.named) || 'Movie'
     this.type = details.type
     this.duration = details.duration
     this.video = details.video

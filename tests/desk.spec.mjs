@@ -42,9 +42,13 @@ test.afterEach(async () => {
 })
 const dialog = () => page.getByRole('dialog')
 const confirm = (name) => dialog().getByRole('button', { name, exact: true }).click()
-async function openRoom() {
+async function saveKey() {
   await page.getByLabel('Your ngrok key').fill('desk-test-key-1234567890')
   await press(page, 'Save key')
+}
+const step = (name) => expect(page.locator('.steps [aria-current=step]')).toHaveText(new RegExp(name))
+async function openRoom() {
+  if (!(await s.pc.room()).key) await saveKey()
   await press(page, 'Open the room')
   await expect(page.getByAltText('QR code of the room link')).toBeVisible()
 }
@@ -61,7 +65,41 @@ async function viewer(name) {
   }
 }
 
+test('a new PC sets up ngrok first, then one step leads to the next', async () => {
+  await step('Connect ngrok')
+  await expect(page.getByRole('heading', { level: 1, name: 'First, connect ngrok' })).toBeVisible()
+  for (const name of ['Choose a movie', 'Watch on this PC', 'Open the room'])
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
+  // Only one button stands out, and it moves on with the host.
+  const main = page.locator('main .main:not(:disabled)')
+  await expect(main).toHaveText('Open ngrok')
+  const [ngrok] = await Promise.all([context.waitForEvent('page'), main.click()])
+  expect(ngrok.url()).toContain('https://dashboard.ngrok.com/')
+  await ngrok.close()
+  await expect(main).toHaveText('Save key')
+  // Whoever does not want to do it now can come back to it.
+  await press(page, 'Do this later')
+  await expect(page.getByRole('button', { name: 'Choose a movie', exact: true })).toBeVisible()
+  await press(page, 'Step 1: Connect ngrok')
+  await saveKey()
+  await step('Choose a movie')
+  await expect(main).toHaveText('Choose a movie')
+  await main.click()
+  await step('Open the room')
+  await expect(main).toHaveText('Open the room')
+  await main.click()
+  await step('Invite friends')
+  await expect(main.filter({ hasText: 'Copy invitation' })).toBeVisible()
+  const sam = await viewer('Sam')
+  await step('Start')
+  await expect(page.getByText('Wait until somebody is ready. Getting ready: Sam.')).toBeVisible()
+  sam.ready()
+  await expect(page.getByText('Everybody is ready.')).toBeVisible()
+  await press(page, 'Start the movie')
+  await expect(page.locator('.steps')).toHaveCount(0)
+})
 test('the host chooses, invites, starts, controls and resumes', async () => {
+  await saveKey()
   await press(page, 'Choose a movie')
   await expect(page.getByText('H.264 video')).toBeVisible()
   await expect.poll(() => page.locator('video').evaluate((v) => v.videoWidth)).toBeGreaterThan(0)
@@ -207,6 +245,7 @@ test('other rooms, settings, problems and a stopped server', async () => {
   await press(page, 'Save name')
   await expect(dialog()).toContainText('Saved.')
   expect((await s.pc.room()).hostName).toBe('Minarul')
+  await page.getByRole('tab', { name: 'Help' }).click()
   await press(page, 'About and credits')
   await expect(dialog()).toContainText('created by Minarul Hoque')
   await expect(dialog().getByRole('row', { name: /^react 19/ })).toContainText('MIT')
@@ -216,6 +255,7 @@ test('other rooms, settings, problems and a stopped server', async () => {
   await page.getByLabel('Your ngrok key').fill('too short')
   await press(page, 'Save key')
   await expect(page.getByText('does not look like an ngrok key')).toBeVisible()
+  await press(page, 'Do this later')
   await writeFile(chosen, movie + '.gone')
   await press(page, 'Choose a movie')
   await expect(page.getByText('cannot find that file')).toBeVisible()
@@ -275,6 +315,7 @@ test('the ngrok key stays private and local links are never offered as invitatio
   await hidden(first)
 
   await press(page, 'Settings')
+  await page.getByRole('tab', { name: 'Connection' }).click()
   await press(page, 'Change key')
   await expect(field).toHaveAttribute('type', 'password')
   await expect(field).toHaveValue('')
@@ -289,6 +330,7 @@ test('the ngrok key stays private and local links are never offered as invitatio
   await press(page, 'Open the room')
   await expect(page.getByAltText('QR code of the room link')).toBeVisible()
   await press(page, 'Settings')
+  await page.getByRole('tab', { name: 'Connection' }).click()
   await expect(dialog()).toContainText('End the room first to change or forget it.')
   await expect(page.getByRole('button', { name: 'Change key' })).toHaveCount(0)
 })

@@ -47,6 +47,7 @@ import {
   type Reaction,
 } from '../shared/room.js'
 import type { DeskView } from '../shared/desk.js'
+import { readLink } from '../shared/sites.js'
 
 const port = Number(process.env.ROOM_PORT || 4171),
   admin = Number(process.env.DESK_PORT || 4170)
@@ -761,6 +762,7 @@ function useFilm(next?: Film) {
   const old = film
   film = next
   filmStatus = 'ok'
+  shownLink = ''
   const saved = next ? history.titleOf(next) : ''
   // Places saved by an older UsFlix still have the name of the file.
   shownTitle = next ? (saved !== next.named && saved) || next.suggested : ''
@@ -769,7 +771,9 @@ function useFilm(next?: Film) {
   publish()
   void old?.close()
 }
-let shownTitle = ''
+let shownTitle = '',
+  // Belongs to one movie, like the permission to send it.
+  shownLink = ''
 const describe = (f: Film) => ({
   ...{
     version: f.version,
@@ -778,6 +782,7 @@ const describe = (f: Film) => ({
     duration: f.duration,
   },
   ...{ title: shownTitle, source: 'pc' as const },
+  ...(shownLink ? { link: shownLink } : {}),
 })
 setInterval(async () => {
   const mine = film
@@ -806,7 +811,7 @@ function endRoom() {
   access = new Access()
   void film?.close()
   film = undefined
-  shownTitle = ''
+  shownTitle = shownLink = ''
   clips.clear()
   chat.clear()
   surprises.expire()
@@ -877,6 +882,7 @@ consoleApp.get('/room', async (_, res: Response) => {
           },
           ...{
             title: shownTitle,
+            link: shownLink,
             source: 'pc',
             suggested: film.suggested,
             status: filmStatus,
@@ -947,6 +953,15 @@ consoleApp.post('/film/title', json, (req, res) => {
   if (typeof title !== 'string' || title.length > 100) return problem(res, 'invalid')
   shownTitle = title.trim()
   if (room.state.film) room.state.film.title = shownTitle
+  publish()
+  res.sendStatus(204)
+})
+consoleApp.post('/film/link', json, (req, res) => {
+  const wish = req.body?.link === '' ? { link: '' } : readLink(req.body?.link)
+  if ('error' in wish) return problem(res, wish.error)
+  if (!film || !room.state.film) return problem(res, 'stale', 409)
+  shownLink = wish.link
+  room.setFilm(describe(film))
   publish()
   res.sendStatus(204)
 })

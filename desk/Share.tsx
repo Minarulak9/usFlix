@@ -3,6 +3,7 @@ import type { Copy, DeskFilm, DeskView } from '../shared/desk'
 import { isHost } from '../shared/room'
 import { Panel, Toggle } from './parts'
 import { act, ask } from './room'
+import { Website } from './Website'
 import { names } from './words'
 
 const limits = [0, 5, 10, 20, 50, 100]
@@ -39,29 +40,38 @@ export function Share({ view, film }: { view: DeskView; film: DeskFilm }) {
       id="share"
       icon={<CloudArrowDown />}
       title="How friends get the movie"
-      side={share.on && <span className="chip on">Downloads on</span>}
+      side={
+        (share.on || film.link) && (
+          <span className="chip on">{share.on ? 'Downloads on' : 'Link added'}</span>
+        )
+      }
     >
-      <div className={'feature' + (share.on ? ' on' : '')}>
-        <Toggle
-          on={share.on}
-          run={turn}
-          hint={
-            share.on
-              ? 'They see a Download button in the room. It goes straight from this PC to their device.'
-              : 'Turn this on to send it from this PC. Otherwise everybody needs their own copy of the same file.'
-          }
-        >
-          Let guests download this movie
-        </Toggle>
-      </div>
-      <div role="status">
-        {share.problem && <p className="problem">{share.problem}</p>}
-        {!share.on && !share.problem && without.length > 0 && (
-          <p className="hint">
-            {names(without.map((p) => p.name))} {without.length === 1 ? 'has' : 'have'} no movie yet.
-          </p>
-        )}
-      </div>
+      {share.available && (
+        <div className="group">
+          <h3>Send from this PC</h3>
+          <div className={'feature' + (share.on ? ' on' : '')}>
+            <Toggle
+              on={share.on}
+              run={turn}
+              hint={
+                share.on
+                  ? 'They see a Download button in the room. It goes straight from this PC to their device.'
+                  : 'Turn this on to send it straight from this PC to their device.'
+              }
+            >
+              Let guests download this movie
+            </Toggle>
+          </div>
+          <div role="status">
+            {share.problem && <p className="problem">{share.problem}</p>}
+            {!share.on && !film.link && !share.problem && without.length > 0 && (
+              <p className="hint">
+                {names(without.map((p) => p.name))} {without.length === 1 ? 'has' : 'have'} no movie yet.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
       {share.on && (
         <>
           <div className="group">
@@ -125,11 +135,16 @@ export function Share({ view, film }: { view: DeskView; film: DeskFilm }) {
             )}
             <p className="hint">
               To watch without waiting, each person needs about {Math.max(1, Math.ceil(needs * 1.2))}{' '}
-              Mbit/s of your upload. Only share movies that you may share.
+              Mbit/s of your upload.
             </p>
           </div>
         </>
       )}
+      <div className="group">
+        <h3>Send with another website</h3>
+        <Website key={film.version} film={film} />
+      </div>
+      <p className="hint last">Only share movies that you may share.</p>
     </Panel>
   )
 }

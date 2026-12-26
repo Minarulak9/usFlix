@@ -11,6 +11,8 @@ export type Film = Movie & {
   version: string
   title: string
   source: 'pc' | 'device'
+  // Where the host uploaded the same file, for friends who download it from a website.
+  link?: string
 }
 // The host can have two devices at once, for example a PC on the TV and a phone in hand.
 export const seats = ['pc', 'phone', 'guest'] as const

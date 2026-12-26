@@ -104,6 +104,8 @@ export type DeskView = {
    /film/path {path}               for a PC without the file window
                                    both: 400 {error: 'missing'|'denied'|'empty'|'folder'|'failed'}
    /film/title {title}
+   /film/link {link}               a download page for the friends, empty removes it
+                                   400 {error: 'link' | 'start'}
    /film/measure {version, duration}  from the preview, when the file does not say its length
    /film/remove
    /settings {control?, approval?, locked?, call?, extras?}

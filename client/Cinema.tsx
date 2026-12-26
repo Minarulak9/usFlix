@@ -4,6 +4,7 @@ import {
   ArrowsOut,
   ChatCircle,
   Check,
+  ArrowSquareOut,
   CloudArrowDown,
   DeviceMobile,
   DownloadSimple,
@@ -33,6 +34,7 @@ import { CallBar, CallInvite, CallOptions } from './CallBar'
 import { Chat } from './Chat'
 import { useDownload } from './download/useDownload'
 import { Getting, size } from './Getting'
+import { siteName } from '../shared/sites'
 import { GiftLayer } from './Gifts'
 import { Options, type DoubleTap } from './Options'
 import { Avatar, list, PersonRow } from './people'
@@ -423,6 +425,14 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
       {remote ? 'Watch on this phone' : 'Use as a remote control'}
     </button>
   )
+  // A copy on this device is quicker than any website.
+  const site = film?.link && download.kept !== 1 ? siteName(film.link) : ''
+  const elsewhere = site && (
+    <a className={offered ? 'second' : 'main'} href={film!.link} target="_blank" rel="noreferrer">
+      <ArrowSquareOut />
+      {offered ? 'Download from ' + site : 'Download the movie'}
+    </a>
+  )
   function steps() {
     if (over) return null
     if (!remote && (!loaded || different)) {
@@ -436,11 +446,13 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
       return (
         <>
           <div className="offer">
-            {offered ? <CloudArrowDown /> : <FileVideo />}
+            {offered || site ? <CloudArrowDown /> : <FileVideo />}
             <p>
               <b>
                 {!offered
-                  ? 'Open your copy'
+                  ? site
+                    ? 'Get the movie'
+                    : 'Open your copy'
                   : download.kept === 1
                     ? 'The movie is on this device'
                     : download.kept
@@ -450,11 +462,16 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
               <span>
                 {file.loading
                   ? 'Checking your movie file…'
-                  : !offered
-                    ? 'Everyone plays their own copy of the same file. It stays on your device.'
-                    : download.kept === 1
-                      ? 'You can watch it without downloading it again.'
-                      : size(film!.bytes) + ' from the host’s PC. It opens by itself when it is here.'}
+                  : !offered && site
+                    ? size(film!.bytes) +
+                      ' from ' +
+                      site +
+                      '. It opens in a new tab. When you have the file, come back and choose it here.'
+                    : !offered
+                      ? 'Everyone plays their own copy of the same file. It stays on your device.'
+                      : download.kept === 1
+                        ? 'You can watch it without downloading it again.'
+                        : size(film!.bytes) + ' from the host’s PC. It opens by itself when it is here.'}
               </span>
             </p>
           </div>
@@ -468,8 +485,9 @@ export function Cinema({ id, seat }: { id: string; seat: Seat }) {
                   : 'Download the movie'}
             </button>
           )}
-          {offered && <p className="or">Already have the same file?</p>}
-          <button className={offered ? 'second' : 'main'} disabled={disabled} onClick={pick}>
+          {elsewhere}
+          {(offered || site) && <p className="or">Already have the same file?</p>}
+          <button className={offered || site ? 'second' : 'main'} disabled={disabled} onClick={pick}>
             <FileVideo />
             {file.loading ? 'Checking file…' : different ? 'Choose another file' : 'Choose local file'}
           </button>

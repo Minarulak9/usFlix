@@ -29,7 +29,9 @@ Keep the key private, like a password. You will not need it again. From now on, 
 2. Click **Choose a movie** and pick the file. Play a little of the preview to check picture and sound.
 3. Click **Open the room**. A link, a QR code and a four-digit PIN appear.
 4. Click **Copy invitation** and send it to your friends. It works for everyone, for 12 hours.
-5. Turn on **Let guests download this movie** if they do not have the file yet.
+5. If they do not have the file yet, choose one way under **How friends get the movie**:
+   - Turn on **Let guests download this movie** to send it from your PC.
+   - Or upload it to a website listed there, such as SwissTransfer or MEGA. Paste the download link and click **Show to friends**.
 6. Choose where you will watch:
    - **Watch on this PC** opens the movie in a new tab.
    - **Connect my phone** shows a code for your own phone. Never send that code to a friend.
@@ -39,7 +41,7 @@ Keep the key private, like a password. You will not need it again. From now on, 
 
 1. Open the link. On an iPhone, use Safari. If a page from ngrok appears first, tap **Visit Site**.
 2. Type a name and the PIN, then tap **Join room**.
-3. Tap **Download the movie** and keep the page open until it opens by itself, or tap **Choose local file** if you already have the movie. On an iPhone, choose it from **Files**, not Photos.
+3. Tap **Download the movie** and keep the page open until it opens by itself, or tap **Choose local file** if you already have the movie. If the download opens a website, save the file, come back to the room and tap **Choose local file**. On an iPhone, choose it from **Files**, not Photos.
 4. Tap **Check picture & sound**. If you can see and hear it, tap **I’m ready**.
 
 When people are ready, start the movie from the dashboard or from your own device. You can start without someone who is slow. They join in at the right moment later.

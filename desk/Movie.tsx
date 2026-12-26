@@ -303,7 +303,7 @@ export function Chosen({ view, choose, picking }: { view: DeskView } & Omit<Choo
         </div>
         {!clock.started && <Start view={view} broken={broken} />}
       </section>
-      {film && film.duration > 0 && view.share.available ? (
+      {film && film.duration > 0 ? (
         <Share view={view} film={film} />
       ) : (
         !clock.started && (

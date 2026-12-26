@@ -128,7 +128,19 @@ button:disabled {
   opacity: 0.52;
   cursor: default;
 }
-button.main {
+a.main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+}
+a.main svg {
+  width: 23px;
+  height: 23px;
+}
+button.main,
+a.main {
   width: 100%;
   background: linear-gradient(108deg, #ff87a1, #ff6387);
   color: var(--ink);

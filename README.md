@@ -26,6 +26,7 @@ Follow the [easy guide](GUIDE.md) for the steps. The details behind them:
 
 - **Direct only.** The movie and calls go straight between the PC and each device, encrypted, and never through ngrok. No outside server helps to find a way, so some networks cannot connect. The same Wi-Fi is the most reliable. UsFlix then says so and offers the person's own copy.
 - **Downloads are off** until the host allows them, and off again for every new movie. Two people download at a time and the others wait in line. The host can change that and limit the upload.
+- **Another website** can carry the movie instead. The host uploads it to a site such as SwissTransfer, MEGA or Google Drive and pastes the link. Friends then see a button in the room. UsFlix never uploads anything itself, and the link is forgotten with the movie.
 - **Every part is checked** with SHA-256. After a reload or a lost connection the download goes on with what is missing. When the host stops sharing, unfinished copies stop playing and complete ones stay.
 - **The complete movie opens by itself** and then plays from the device, without needing the connection. If a browser cannot open it, the page asks to save it and choose the saved file.
 - **Watch while it downloads** is a choice for people who do not want to wait. It needs an ordinary MP4, a browser that can do it and a connection faster than the movie.
